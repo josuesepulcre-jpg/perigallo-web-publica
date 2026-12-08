@@ -209,25 +209,38 @@ const ROUTE = [
   {
     "id": "rusia",
     "country": "Rusia",
-    "kind": "GASTRONOMÍA Y CELEBRACIÓN",
+    "kind": "GASTRONOMÍA",
     "time": "22:00",
-    "place": "Moscú / El último encuentro",
-    "intro": "",
+    "place": "Moscú",
     "sections": [
       {
-        "title": "Campanadas, uvas y brindis de despedida",
+        "title": "Resopón sorpresa a la rusa",
         "items": [
           [
-            "Campanadas y uvas",
-            "Recibimos el Año Nuevo junto a Rusia con las campanadas y las uvas."
-          ],
-          [
-            "Brindis de caviar y champán",
-            "Nos despedimos con un bocado de caviar y una copa de champán para desearnos un feliz Año Nuevo."
+            "Cena con distintas elaboraciones",
+            "Hacemos una pausa para cenar y descubrir las elaboraciones sorpresa del resopón."
           ]
         ]
       }
-    ],
-    "note": "22:30 · Cierre de la finca y salida de los asistentes."
+    ]
+  },
+  {
+    "id": "espana",
+    "country": "España",
+    "kind": "NOCHEVIEJA",
+    "time": "00:00",
+    "place": "Medianoche del 31 de diciembre al 1 de enero",
+    "cover": "/assets/images/hora-cero/medianoche.webp",
+    "sections": [
+      {
+        "title": "Campanadas, brindis y uvas",
+        "items": [
+          [
+            "Las doce uvas de la suerte",
+            "Recibimos 2027 con las doce campanadas, las uvas de la suerte y un brindis juntos."
+          ]
+        ]
+      }
+    ]
   }
 ];

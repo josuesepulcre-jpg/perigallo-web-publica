@@ -4,7 +4,7 @@ const PLANS=[
  {id:'diciembre',date:'TODO EL MES DE DICIEMBRE',title:'Una comida<br>para juntarnos.',name:'Menús de grupo',description:'Menú Raíces, Menú La Mesa y Menú Brindis. Tres menús para compartir y celebrar en grupo.',price:'Desde 44,95 €',note:'Por persona · IVA y bebidas incluidos',cover:'navidad-01',action:'Ver los tres menús',menus:['navidad-02','navidad-03','navidad-04'],default:'navidad-02'},
  {id:'degustacion',period:'diciembre',date:'DICIEMBRE · VIERNES, SÁBADOS Y DOMINGOS',title:'Una experiencia<br>gastronómica.',name:'Menú degustación',description:'Una experiencia gastronómica para mesas de hasta seis personas. En diciembre, al mediodía. Consulta los días abiertos en el calendario.',price:'38 €',note:'Por persona · IVA incluido · Bebidas aparte',image:'assets/temporada-degustacion.webp',cover:'navidad-01',action:'Descubrir el menú degustación',menus:['navidad-individual'],default:'navidad-individual'},
  {id:'navidad',date:'25 DE DICIEMBRE · NAVIDAD',title:'A la mesa.<br>Y un rato más.',name:'El día de Navidad',description:'Una comida de Navidad con nuestro puchero, menú infantil y la actuación de Verónica Romero con «Contigo en Navidad» después de comer.',price:'65 €',note:'Por persona · IVA y bebidas incluidos',cover:'navidad-25-portada',action:'Ver los menús',menus:['navidad-25-menu','navidad-25-infantil'],default:'show'},
- {id:'hora',date:'31 DE DICIEMBRE · HORA CERO',title:'Seis destinos.<br>Un Año Nuevo.',name:'Tardevieja · Hora Cero',description:'Australia, Japón, China, Vietnam, India y Rusia. Gastronomía, lago, barra libre, Bollywood y DJ durante el recorrido.',price:'120 €',note:'Por persona · IVA incluido · Plazas limitadas',cover:'hora-cero-01',action:'Descubrir el recorrido',menus:[],default:'route'},
+ {id:'hora',date:'31 DE DICIEMBRE · HORA CERO',title:'Siete países.<br>Un Año Nuevo.',name:'Tardevieja · Hora Cero',description:'Australia, Japón, China, Vietnam, India, Rusia y España. El viaje acaba a medianoche con las campanadas, el brindis y las uvas.',price:'120 €',note:'Por persona · IVA incluido · Plazas limitadas',cover:'hora-cero-01',action:'Descubrir el recorrido',menus:[],default:'route'},
  {id:'nuevo',date:'1 DE ENERO · AÑO NUEVO',title:'La primera<br>mesa del año.',name:'El día de Año Nuevo',description:'Marisco, entrantes, principal a elegir y flan de turrón. Empezamos 2027 alrededor de la mesa, también con los peques.',price:'50 €',note:'Por persona · IVA y bebidas incluidos · Agua, refrescos, cerveza y vino',cover:'ano-nuevo-portada',action:'Ver los menús',menus:['ano-nuevo-menu','ano-nuevo-infantil'],default:'ano-nuevo-menu'}
 ];
 const sceneDescriptions = {
@@ -240,7 +240,7 @@ function openPlan(id, choice) {
 
  if (id === 'navidad') options.unshift(['show','Actuación · Verónica Romero']);
  if (id === 'hora') options.push(
-   ['route','Recorrido y gastronomía'], ['video','Vídeo de Hora Cero'],
+   ['route','Recorrido y gastronomía'],
    ...ROUTE.map(stop => [stop.id, stop.country + ' · ' + stop.time]),
    ['reservas','Precio y reservas']
  );
@@ -293,10 +293,10 @@ function routeHTML() {
   <time>${esc(stop.time)}</time><span>${esc(stop.country)}</span><span aria-hidden="true">↗</span>
  </button>`).join('');
  return `<article class="route-intro route-index">
-  <p class="eyebrow">31 DE DICIEMBRE · HORARIO PENINSULAR</p><h3>Hora Cero.<br>Seis destinos.</h3>
+  <p class="eyebrow">31 DE DICIEMBRE · HORARIO PENINSULAR</p><h3>Hora Cero.<br>Siete países.</h3>
   <p>Abrimos a las 13:30. Elige un país para ver sus platos, bebidas y experiencias.</p>
   <nav class="country-links" aria-label="Elegir destino">${stops}</nav>
-  <p>120 € por persona · IVA incluido · Plazas limitadas.<br>DJ y música constante. Cierre de la finca a las 22:30.</p>
+  <p>120 € por persona · IVA incluido · Plazas limitadas.<br>DJ y música constante.</p>
  </article>${reservationHTML()}`;
 }
 function stopHTML(stop) {
@@ -315,7 +315,7 @@ function routeBookingHTML() {
  return `<article class="route-intro"><p class="eyebrow">HORA CERO · 31 DE DICIEMBRE</p>
   <h3>120 €</h3><p>Por persona · IVA incluido · Plazas limitadas.</p>
   <p>Todo el recorrido incluido. Gastronomía, bebidas, barra libre y experiencias. DJ y música constante.</p>
-  <p>Finca La Llaguna · Crevillent<br>Apertura a las 13:30 · Experiencia de 14:00 a 22:00 · Cierre a las 22:30.</p></article>${reservationHTML()}`;
+  <p>Finca La Llaguna · Crevillent<br>Apertura a las 13:30 · Recorrido de 14:00 a medianoche.</p></article>${reservationHTML()}`;
 }
 function selectChoice(id) {
  stopInquiryUpdates?.();stopInquiryUpdates=undefined;
@@ -340,11 +340,11 @@ function selectChoice(id) {
  photo.alt = isPerformance ? 'Verónica Romero · Contigo en Navidad' : sceneDescriptions[activePlan.id];
  if(isPerformance)$('#dialog-heading').textContent = 'Verónica Romero';
  const stop = activePlan.id === 'hora' && ROUTE.find(item => item.id === id);
- photo.parentElement.classList.toggle('country-cover', Boolean(stop));
+ photo.parentElement.classList.toggle('country-cover', Boolean(stop && !stop.cover));
  $('#dialog-date').textContent = activePlan.date;
  if (stop) {
    $('#dialog-heading').textContent = stop.country;
-   photo.src = 'assets/hora-cero/' + stop.id + '.svg';
+   photo.src = stop.cover || 'assets/hora-cero/' + stop.id + '.svg';
    photo.alt = '';
    view.innerHTML = stopHTML(stop);
  }
@@ -353,7 +353,6 @@ function selectChoice(id) {
  else if (id === 'show' && activePlan.id === 'navidad') view.innerHTML = showHTML();
  else if (id === 'consulta') {view.innerHTML=groupInquiryHTML();bindGroupInquiry();}
  else if (id === 'route') view.innerHTML = routeHTML();
- else if (id === 'video') view.innerHTML = `<article class="route-intro"><p class="eyebrow">31 DE DICIEMBRE / LA PERIGALLA</p><h3>Esto es Hora Cero.</h3><video controls playsinline preload="none" poster="assets/hora-cero-01.jpg" src="assets/hora-cero-final-uvas.mp4?v=final-uvas-20261109" aria-label="Presentación de Hora Cero"></video></article>${reservationHTML()}`;
  else view.innerHTML = menuHTML(MENUS[id]);
  view.scrollTop = 0;
  if (hadFocus) view.focus({preventScroll:true});
