@@ -6,7 +6,7 @@ const safe=value=>String(value).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','
 const dates=value=>new Date(value+'T12:00:00').toLocaleDateString('es-ES',{day:'numeric',month:'long',year:'numeric'});
 const planCopy={
  navidad:'Bebidas incluidas. También tenemos menú infantil.',
- hora:'Gastronomía, bebidas, barra libre y experiencias. De 14:00 a 22:00. Apertura a las 13:30.',
+ hora:'Gastronomía, bebidas, barra libre y experiencias. Recorrido de 14:00 a medianoche. Apertura a las 13:30.',
  nuevo:'Bebidas del menú de adultos aparte. El menú infantil incluye agua y refrescos.'
 };
 async function request(url,options={}){
