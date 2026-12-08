@@ -11,11 +11,58 @@
   "hora": {
     "title": "Tardevieja · Hora Cero",
     "starts_at": "2026-12-31 14:00:00",
-    "ends_at": "2026-12-31 22:00:00",
-    "subtitle": "Seis destinos. Un solo día.",
-    "description": "<h2>Tardevieja · Hora Cero</h2><p>31 de diciembre. Apertura a las 13:30. Experiencia de 14:00 a 22:00. Cierre de la finca a las 22:30.</p><h3>Australia · 14:00–16:00</h3><h4>LA BIENVENIDA</h4><ul><li><strong>Aussie Spritz</strong> · Cítrico y ligeramente amargo.</li><li><strong>Lemon, Lime &amp; Bitters</strong> · Limón, lima y bitters.</li></ul><h4>NUEVE BOCADOS</h4><ul><li><strong>Gilda</strong> · Tradicional, con pescado australiano barramundi.</li><li><strong>Cóctel de langostinos</strong> · En copa de cóctel, con guacamole.</li><li><strong>Pastel de carne</strong> · Meat pie de ternera guisada con masa crujiente.</li><li><strong>Fish &amp; Chips</strong> · Pescado rebozado y patata crujiente.</li><li><strong>Croqueta de pollo a la Parmigiana</strong> · Pollo, tomate y queso.</li><li><strong>Brioche de salchicha</strong> · Sausage Sizzle, el hot dog australiano.</li><li><strong>Ostra gratinada</strong> · Ostra Kilpatrick: receta tradicional australiana, templada con toque ahumado, bacon y salsa de parrilla.</li><li><strong>Blini de salmón</strong> · Con remolacha y crema agria.</li><li><strong>Canapé de queso</strong> · Con salsa Vegemite tradicional australiana.</li></ul><h4>LAS BRASAS · BARBACOA EN DIRECTO</h4><ul><li><strong>Canguro, cocodrilo y gamba</strong> · Tres brochetas preparadas a la brasa, al momento.</li></ul><h3>Japón · 16:00–17:00</h3><h4>Chawanmushi</h4><ul><li><strong>Royal de gamba</strong> · Nuestra interpretación del flan salado japonés, servida fría.</li></ul><h4>Ōmisoka</h4><ul><li><strong>Canelón de shiitake, foie y trufa</strong> · Pasta wonton rellena de shiitake, foie y trufa.</li></ul><h4>Osechi ryōri</h4><ul><li><strong>Lingote de cordero</strong> · Cordero con verduras y toques japoneses para recibir el nuevo año.</li></ul><h3>China · 17:00–18:00</h3><h4>El primer sol</h4><ul><li><strong>Semifrío de mandarina</strong> · Una esfera de semifrío para celebrar el primer sol del nuevo año.</li></ul><h4>El té</h4><ul><li><strong>Té Tieguanyin</strong> · Té oolong que acompaña el postre y prolonga la sobremesa.</li></ul><h4>Los dulces</h4><ul><li><strong>Tanghulu y petit fours chinos</strong> · Pequeños dulces sorpresa inspirados en el tanghulu y bocados dulces de inspiración china.</li></ul><h3>Vietnam · 18:00</h3><h4>El Río de los Deseos</h4><ul><li><strong>Un deseo</strong> · Nos encontramos junto al lago para compartir lo que esperamos del año que empieza.</li><li><strong>Una luz sobre el agua</strong> · Cada participante enciende una flor y la deposita en nuestro lago.</li><li><strong>Un nuevo comienzo</strong> · Vivimos juntos este ritual antes de regresar al salón para la fiesta.</li></ul><h3>India · 18:30–21:30</h3><h4>Barra libre, DJ y Bollywood</h4><ul><li><strong>18:30 · Apertura de la barra libre</strong> · Comienza la fiesta. Copas, cerveza, vino, agua y refrescos incluidos.</li><li><strong>19:30 · Espectáculo Bollywood</strong> · Música, danza y animación en un espectáculo de Bollywood dentro del salón.</li><li><strong>Hasta las 21:30 · Seguimos de fiesta</strong> · Tras el espectáculo continúan la barra libre y la sesión del DJ.</li></ul><h3>Rusia · 22:00</h3><h4>Campanadas, uvas y brindis de despedida</h4><ul><li><strong>Campanadas y uvas</strong> · Recibimos el Año Nuevo junto a Rusia con las campanadas y las uvas.</li><li><strong>Brindis de caviar y champán</strong> · Nos despedimos con un bocado de caviar y una copa de champán para desearnos un feliz Año Nuevo.</li></ul><p>DJ y música constante. 120 € por persona · IVA incluido · Plazas limitadas.</p>",
+    "ends_at": "2027-01-01 00:00:00",
+    "subtitle": "Siete países. Un Año Nuevo.",
+    "description": "El 31 de diciembre recorremos siete países en Finca La Llaguna y recibimos 2027 con las campanadas en España.\n\n14:00–16:00 · Australia\nAustralia\n> LA BIENVENIDA | Aussie Spritz | Cítrico y ligeramente amargo.\n> LA BIENVENIDA | Lemon, Lime & Bitters | Limón, lima y bitters.\n> NUEVE BOCADOS | Gilda | Tradicional, con pescado australiano barramundi.\n> NUEVE BOCADOS | Cóctel de langostinos | En copa de cóctel, con guacamole.\n> NUEVE BOCADOS | Pastel de carne | Meat pie de ternera guisada con masa crujiente.\n> NUEVE BOCADOS | Fish & Chips | Pescado rebozado y patata crujiente.\n> NUEVE BOCADOS | Croqueta de pollo a la Parmigiana | Pollo, tomate y queso.\n> NUEVE BOCADOS | Brioche de salchicha | Sausage Sizzle, el hot dog australiano.\n> NUEVE BOCADOS | Ostra gratinada | Ostra Kilpatrick: receta tradicional australiana, templada con toque ahumado, bacon y salsa de parrilla.\n> NUEVE BOCADOS | Blini de salmón | Con remolacha y crema agria.\n> NUEVE BOCADOS | Canapé de queso | Con salsa Vegemite tradicional australiana.\n> LAS BRASAS · BARBACOA EN DIRECTO | Canguro, cocodrilo y gamba | Tres brochetas preparadas a la brasa, al momento.\n\n16:00–17:00 · Japón\nJapón\n> Chawanmushi | Royal de gamba | Nuestra interpretación del flan salado japonés, servida fría.\n> Ōmisoka | Canelón de shiitake, foie y trufa | Pasta wonton rellena de shiitake, foie y trufa.\n> Osechi ryōri | Lingote de cordero | Cordero con verduras y toques japoneses para recibir el nuevo año.\n\n17:00–18:00 · China\nChina\n> El primer sol | Semifrío de mandarina | Una esfera de semifrío para celebrar el primer sol del nuevo año.\n> El té | Té Tieguanyin | Té oolong que acompaña el postre y prolonga la sobremesa.\n> Los dulces | Tanghulu y petit fours chinos | Pequeños dulces sorpresa inspirados en el tanghulu y bocados dulces de inspiración china.\n\n18:00 · Vietnam\nVietnam\n> El Río de los Deseos | Un deseo | Nos encontramos junto al lago para compartir lo que esperamos del año que empieza.\n> El Río de los Deseos | Una luz sobre el agua | Cada participante enciende una flor y la deposita en nuestro lago.\n> El Río de los Deseos | Un nuevo comienzo | Vivimos juntos este ritual antes de regresar al salón para la fiesta.\n\n18:30–21:30 · India\nIndia\n> Barra libre, DJ y Bollywood | 18:30 · Apertura de la barra libre | Comienza la fiesta. Copas, cerveza, vino, agua y refrescos incluidos.\n> Barra libre, DJ y Bollywood | 19:30 · Espectáculo Bollywood | Música, danza y animación en un espectáculo de Bollywood dentro del salón.\n> Barra libre, DJ y Bollywood | Hasta las 21:30 · Seguimos de fiesta | Tras el espectáculo continúan la barra libre y la sesión del DJ.\n\n22:00 · Rusia\nResopón sorpresa a la rusa\n@ Comida | Moscú\n> Resopón sorpresa | Cena con distintas elaboraciones | Hacemos una pausa para cenar y descubrir las elaboraciones sorpresa del resopón.\n\n00:00 · España\nCampanadas, brindis y uvas\nMedianoche del 31 de diciembre al 1 de enero. Recibimos 2027 con las doce campanadas, las uvas de la suerte y un brindis juntos.",
     "image_url": "/experiencias/assets/temporada-hora.webp",
-    "ticket_description": "Todo el recorrido, gastronomía, bebidas, barra libre y experiencias. DJ y música constante."
+    "ticket_description": "Todo el recorrido, gastronomía, bebidas, barra libre y experiencias. DJ y música constante.",
+    "short_description": "Un recorrido por siete países con gastronomía, bebidas, barra libre y música. A las 22:00, resopón sorpresa a la rusa. A medianoche, España recibe 2027 con las campanadas, el brindis y las uvas.",
+    "seo_description": "Tardevieja en Finca La Llaguna. Un recorrido gastronómico por siete países, resopón a la rusa y campanadas, brindis y uvas con España a medianoche.",
+    "schedule_note": "31 de diciembre de 2026 · La finca abre a las 13:30 y el viaje comienza a las 14:00. A las 22:00, resopón a la rusa. A las 00:00, campanadas, brindis y uvas en España. Horarios de España peninsular.",
+    "included_text": "El 31 de diciembre de 2026, una entrada para vivir Hora Cero al completo en Finca La Llaguna: toda la gastronomía, todas las bebidas y todas las experiencias. Todo incluido, sin suplementos ni pagos adicionales.\n\nBIENVENIDA · La finca abre a las 13:30 para recibirte con calma. A las 14:00 comienza el viaje por siete países, con bebidas de bienvenida y cóctel de pie en el jardín.\n\nGASTRONOMÍA · Todo el recorrido gastronómico: nueve bocados y tres propuestas de barbacoa australiana; tres pases salados de Japón, sentados a la mesa en el salón; y China con la esfera de semifrío de mandarina, té y pequeños dulces sorpresa. A las 22:00, resopón sorpresa a la rusa con distintas elaboraciones para cenar.\n\nBEBIDAS · Todas las bebidas están incluidas: bienvenida, agua, refrescos, vino y cerveza durante el cóctel y la comida, además de las copas de la barra libre y el brindis final.\n\nBARRA LIBRE Y FIESTA · De 18:30 a 21:30, barra libre con todas las bebidas y copas incluidas. Discoteca con DJ, música y animación dentro del salón para seguir celebrando juntos.\n\nEXPERIENCIAS · Todas las experiencias del recorrido: El Río de los Deseos en nuestro lago a las 18:00 y la fiesta Bollywood a las 19:30, integrada en la celebración del salón.\n\nMEDIANOCHE EN ESPAÑA · A las 00:00 recibimos 2027 con las doce campanadas, las uvas de la suerte y un brindis juntos.",
+    "access_conditions": "Cada entrada corresponde a una persona. Presenta tu entrada con su código QR, en el móvil o impresa, al equipo de recepción.",
+    "faq": [
+      {
+        "question": "¿Qué es Hora Cero?",
+        "answer": "Una experiencia Perigallo que recorre siete países a través de su gastronomía, música y experiencias. Comienza a las 14:00 del 31 de diciembre y culmina a medianoche."
+      },
+      {
+        "question": "¿En qué zona horaria se muestra el recorrido?",
+        "answer": "Todos los horarios del recorrido se muestran en hora peninsular española."
+      },
+      {
+        "question": "¿Cómo termina Hora Cero?",
+        "answer": "A las 22:00 servimos un resopón sorpresa a la rusa con distintas elaboraciones. A las 00:00 recibimos el Año Nuevo con las campanadas, las uvas de la suerte y un brindis juntos."
+      },
+      {
+        "question": "¿Cómo recibo y presento mis entradas?",
+        "answer": "Tras confirmarse el pago podrás consultar y descargar tus entradas en PDF desde el enlace del pedido. Presenta el QR en el móvil o impreso. Si no localizas el correo, contacta con Perigallo para recuperar el enlace sin volver a comprar."
+      },
+      {
+        "question": "¿Cómo comunico alergias o intolerancias?",
+        "answer": "Indícalas para cada asistente durante la compra. Contacta con la organización para consultar las necesidades concretas antes de reservar; no se presuponen adaptaciones del menú."
+      },
+      {
+        "question": "¿Puedo comprar para varias personas?",
+        "answer": "Puedes seleccionar varias entradas en un mismo pedido e indicar los datos de cada asistente. Para grupos mayores, contacta con Perigallo."
+      },
+      {
+        "question": "¿Cómo contacto con la organización?",
+        "answer": "Llama al 691 499 985 para consultas sobre la experiencia y las entradas."
+      },
+      {
+        "question": "¿Dónde se come?",
+        "answer": "Australia se disfruta de pie en el jardín. Japón y China se sirven sentados a la mesa dentro del salón."
+      },
+      {
+        "question": "¿Qué bebidas están incluidas?",
+        "answer": "Bebidas de bienvenida, agua, refrescos, vino y cerveza durante el cóctel y la comida; todas las bebidas y copas de la barra libre de 18:30 a 21:30; y el brindis de despedida."
+      },
+      {
+        "question": "¿Dónde se celebran las experiencias y la fiesta?",
+        "answer": "El Río de los Deseos se realiza en el lago de la finca. La discoteca con DJ, la animación y Bollywood se celebran dentro del salón."
+      }
+    ]
   },
   "nuevo": {
     "title": "El día de Año Nuevo",
