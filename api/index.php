@@ -42,6 +42,16 @@ try {
         return $instance ??= new HoldedSyncService(Database::pdo(), new HoldedClient());
     };
 
+    if ($method === 'GET' && $path === '/reservation-receipt') {
+        header('Cache-Control: private, no-store');
+        header('X-Robots-Tag: noindex, nofollow');
+        // The link fragment is sent in a header to keep it out of request URLs and referrers.
+        $token = (string)($_SERVER['HTTP_X_RECEIPT_TOKEN'] ?? '');
+        if ($token === '') throw new RuntimeException('Este justificante no está disponible.', 404);
+        json_response(['ok'=>true, 'receipt'=>$ticketing()->reservationPublicReceipt($token)]);
+        return;
+    }
+
     if (preg_match('#^/reservation-payment-links/([A-Za-z0-9_-]{30,96})(/start)?$#',$path,$m)) {
         header('Cache-Control: private, no-store');
         if($method==='GET'&&empty($m[2]))json_response(['ok'=>true,'link'=>$ticketing()->reservationPublicLink($m[1])]);

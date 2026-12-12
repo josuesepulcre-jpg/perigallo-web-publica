@@ -15,3 +15,18 @@ test('WhatsApp prepares payment and confirmation for phone-only reservations wit
  data.order.occupancy_status='pending';assert.match(ui.whatsAppMessage(data),/pendiente de confirmación/);
  assert.equal(new URL(ui.whatsAppUrl('0033612345678','hola')).searchParams.get('phone'),'33612345678');
 });
+
+test('el mensaje de justificante identifica solo el abono seleccionado y conserva el enlace completo',()=>{
+ const order={first_name:'Ana',name:'Ana Prueba',event_title:'Cena & música',redsys_order:'R-3',paid_cents:48000,public_token:'secreto',economic_status:'paid'};
+ const payment={paid_at:'2026-12-10 14:55:00',method:'card_present',amount_cents:12000,receipt_url:'https://perigallo.test/entradas/justificante/#3-firma',notes:'privado',reference:'TPV interno'};
+ const text=ui.receiptMessage(order,payment);
+ for(const part of ['Ana','120,00','10/12/2026','Cena & música','R-3',payment.receipt_url])assert.ok(text.includes(part),part);
+ assert.doesNotMatch(text,/480,00|secreto|privado|TPV interno|pago-reserva|entradas\/pedido/);
+ const web=new URL(ui.whatsAppUrl('+32 400 00 00 00',text));
+ assert.equal(web.searchParams.get('phone'),'32400000000');
+ assert.equal(web.searchParams.get('text'),text);
+ const mobile=new URL(ui.whatsAppUrl('0032 400 00 00 00',text,true));
+ assert.equal(mobile.origin,'https://wa.me');
+ assert.equal(mobile.pathname,'/32400000000');
+ assert.equal(mobile.searchParams.get('text'),text);
+});

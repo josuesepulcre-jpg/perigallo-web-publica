@@ -37,3 +37,17 @@
  .reservation-edit-footer{bottom:-18px}
  .reservation-edit-footer .ticket-btn{min-width:0;white-space:normal;padding:10px 12px}
 }
+
+.reservation-receipt-saved{margin:-4px 0 20px}
+.reservation-receipt-preview{display:flex;flex-wrap:wrap;align-items:center;gap:12px 20px;border-block:1px solid var(--pg-border,#444);padding:16px 0}
+.reservation-receipt-preview strong{margin-right:auto;font-weight:500}
+.reservation-ledger td{vertical-align:middle}
+.reservation-ledger td:nth-child(4){overflow-wrap:anywhere}
+.reservation-ledger th:nth-child(3){text-align:right}
+.reservation-dialog .reservation-receipt-btn.ticket-btn{padding:10px 12px;min-height:40px;white-space:normal;line-height:1.35}
+.reservation-dialog [data-res-share-text]{resize:vertical;line-height:1.55;font-size:1rem;margin-bottom:16px;text-transform:none;letter-spacing:normal}
+@media(max-width:680px){
+ .reservation-ledger td:nth-child(4){grid-column:1/-1}
+ .reservation-receipt-preview strong{flex-basis:100%}
+ .reservation-dialog .reservation-receipt-btn.ticket-btn{width:100%;min-height:44px}
+}

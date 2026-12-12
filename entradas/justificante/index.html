@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="robots" content="noindex,nofollow,noarchive">
+  <meta name="referrer" content="no-referrer">
+  <title>Justificante de pago | Perigallo</title>
+  <link rel="stylesheet" href="/brand/fonts.css">
+  <link rel="stylesheet" href="/brand/web-tokens.css">
+  <link rel="stylesheet" href="/assets/css/reservation-receipt.css?v=20261212">
+  <script src="/assets/js/reservation-receipt.js?v=20261212" defer></script>
+</head>
+<body>
+  <main>
+    <img src="/brand/perigallo-lockup-white.svg" alt="Perigallo" width="190">
+    <article>
+      <h1>Justificante de pago</h1>
+      <p role="status" id="status">Consultando el pago…</p>
+      <noscript>Activa JavaScript para consultar el justificante.</noscript>
+      <div id="receipt" hidden>
+        <p id="test" hidden>Prueba sin validez</p>
+        <p class="amount" id="amount"></p>
+        <p class="method"><span id="method"></span> · <time id="date"></time></p>
+        <section>
+          <h2 id="event"></h2>
+          <dl>
+            <div><dt>Titular</dt><dd id="holder"></dd></div>
+            <div><dt>Reserva</dt><dd id="reference"></dd></div>
+          </dl>
+        </section>
+        <section>
+          <h2>Saldo actual de la reserva</h2>
+          <p id="closed" hidden></p>
+          <dl>
+            <div><dt>Total de la reserva</dt><dd id="total"></dd></div>
+            <div id="refund-row" hidden><dt>Devoluciones</dt><dd id="refunded"></dd></div>
+            <div><dt>Pagado hasta hoy</dt><dd id="paid"></dd></div>
+            <div id="pending-row"><dt>Pendiente</dt><dd id="pending"></dd></div>
+          </dl>
+        </section>
+        <p class="note">Este justificante acredita el pago indicado. No sustituye a la factura ni a la entrada.</p>
+      </div>
+    </article>
+    <footer>
+      <button id="print" type="button" hidden>Imprimir o guardar en PDF</button>
+      <a href="/contacto/">Contactar con Perigallo</a>
+    </footer>
+  </main>
+</body>
+</html>

@@ -25,9 +25,30 @@ function summary(orders,h){
  var cards=[['Plazas comprometidas',seats,breakdown],['Total comprometido',money(sum(active,'total_cents')+sum(committed,'total_cents')),'Reservas y ventas activas'],['Cobrado neto',money(collected),'Cobros menos devoluciones registradas'],['Pendiente de cobro',money(sum(active,'outstanding_cents')+sum(pending,'total_cents')),'No se contabiliza como ingreso'],['Tarjeta online',money(by.card_online),'Incluye ventas web y enlaces'],['Tarjeta presencial',money(by.card_present),'Cobros registrados de TPV externo'],['Efectivo',money(by.cash),'Saldo de cobros y devoluciones'],['Transferencia y otros',money(by.bank_transfer+by.other),'Movimientos registrados'],['Reservas pendientes',active.filter(o=>o.economic_status==='pending').length,'Sin cobros registrados'],['Reservas parciales',active.filter(o=>o.economic_status==='partial').length,'Con saldo pendiente'],['Reservas pagadas',active.filter(o=>o.economic_status==='paid').length,'Importe completo recibido']];
  return cards.map(([l,v,n])=>'<article><span>'+l+'</span><strong>'+v+'</strong><small>'+n+'</small></article>').join('');
 }
-function whatsAppUrl(phone,text){
- var digits=String(phone||'').replace(/\D/g,'');if(digits.startsWith('00'))digits=digits.slice(2);if(digits.length===9)digits='34'+digits;
- return 'https://web.whatsapp.com/send?phone='+encodeURIComponent(digits)+'&text='+encodeURIComponent(text);
+function whatsAppPhone(phone){
+ var value=String(phone||'').trim(),digits=value.replace(/\D/g,'');
+ if(digits.startsWith('00'))return digits.slice(2);
+ return !value.startsWith('+')&&digits.length===9?'34'+digits:digits;
+}
+function whatsAppUrl(phone,text,mobile=false){
+ var digits=whatsAppPhone(phone);
+ return (mobile?'https://wa.me/'+digits+'?text=':'https://web.whatsapp.com/send?phone='+digits+'&text=')+encodeURIComponent(text);
+}
+function receiptMessage(order,payment){
+ var date=payment.paid_at.slice(0,10).split('-').reverse().join('/');
+ return 'Hola '+(order.first_name||order.name)+',\n\nTe enviamos el justificante del pago de '+money(payment.amount_cents)+
+  ' del '+date+' para tu reserva de «'+order.event_title+'» en Perigallo (ref. '+order.redsys_order+').\n\n'+
+  payment.receipt_url+'\n\nGracias,\nEquipo Perigallo';
+}
+function receiptButton(payment){
+ return '<button type="button" class="ticket-btn reservation-receipt-btn" data-res-receipt="'+esc(payment.id)+'" aria-label="Justificante por WhatsApp de '+money(payment.amount_cents)+' del '+esc(payment.paid_at)+'">Justificante por WhatsApp</button>';
+}
+function paymentRow(payment,withReceipts){
+ return '<tr><td>'+esc(payment.paid_at)+'</td><td>'+esc(methods[payment.method]||payment.method)+
+  (payment.kind==='refund'?' · Devolución':'')+(Number(payment.review_required)?' · Requiere revisión':'')+
+  '</td><td class="reservation-number">'+(payment.kind==='refund'?'−':'')+money(payment.amount_cents)+
+  '</td><td>'+esc(payment.reference||'')+(payment.notes?'<small>'+esc(payment.notes)+'</small>':'')+'</td>'+
+  (withReceipts?'<td>'+(payment.receipt_url?receiptButton(payment):'')+'</td>':'')+'</tr>';
 }
 function whatsAppMessage(data,link){
  var o=data.order,confirmed=o.occupancy_status==='confirmed',message='Hola '+o.name+',\n\n'+(confirmed?'Tu reserva está confirmada':'Tu solicitud de reserva está pendiente de confirmación')+' en Perigallo para '+o.event_title+'.'+(data.items?.[0]?.event_starts_at?'\nFecha: '+data.items[0].event_starts_at:'')+'\nReferencia: '+o.redsys_order+'\nPersonas: '+Number(o.ticket_quantity)+'\nTotal: '+money(o.total_cents)+'\nPagado: '+money(o.paid_cents)+'\nPendiente: '+money(o.outstanding_cents);
@@ -73,8 +94,9 @@ function init(options){
    sessionStorage.removeItem('perigallo-reservation-'+scope);
    options.onChange(result);
    if(form.isConnected){
-    showDetail(result);
-    message(editing?'Cambios guardados.':emailResult(result),'success');
+    var saved=scope.startsWith('payments-')&&result.payments.find(p=>p.idempotency_key===body.request_id&&p.receipt_url);
+    showDetail(result,saved);
+    message(saved?'Pago registrado · '+money(saved.amount_cents):editing?'Cambios guardados.':emailResult(result),'success');
    }
    return result;
   }catch(e){
@@ -222,21 +244,43 @@ function init(options){
    submit(f,o?'/'+o.id:'',o?'PUT':'POST',values,o?'edit-'+o.id:'create').catch(()=>{});
   };
  }
- function shareWhatsApp(data,link){
-  var o=data.order;
-  shell(link?'Enviar enlace de pago':'Confirmación de reserva','<p>Revisa el mensaje y confirma el envío en tu sesión de WhatsApp Web Business.</p><label class="ticket-field">Mensaje<textarea data-res-share-text rows="12"></textarea></label><div class="reservation-row-actions"><a class="ticket-btn primary" data-res-share-web target="_blank" rel="noopener noreferrer">Abrir WhatsApp Web Business</a><button type="button" class="ticket-btn" data-res-share-copy>Copiar mensaje</button><button type="button" class="ticket-btn" data-res-share-back>Volver a la reserva</button></div>');
-  var text=modal.querySelector('[data-res-share-text]'),web=modal.querySelector('[data-res-share-web]');text.value=whatsAppMessage(data,link);
-  var update=()=>{web.href=whatsAppUrl(o.phone,text.value);};update();text.oninput=update;
-  modal.querySelector('[data-res-share-copy]').onclick=()=>{if(!navigator.clipboard){text.focus();text.select();message('Selecciona y copia el mensaje.');return;}navigator.clipboard.writeText(text.value).then(()=>message('Mensaje copiado. Pégalo en WhatsApp Business.')).catch(()=>{text.focus();text.select();message('Selecciona y copia el mensaje.');});};
+ function shareWhatsApp(data,{link,payment}={}){
+  var o=data.order,canOpen=/^[1-9]\d{6,14}$/.test(whatsAppPhone(o.phone));
+  var mobile=!!payment&&/Android|iPhone|iPad|iPod/i.test(navigator.userAgent);
+  var title=payment?'Justificante de pago':link?'Enviar enlace de pago':'Confirmación de reserva';
+  var instructions=canOpen?'Revisa el mensaje para '+esc(o.phone)+' y confirma el envío en WhatsApp.':'Revisa el teléfono de la reserva. Puedes copiar el mensaje y enviarlo manualmente.';
+  var preview=payment?'<div class="reservation-receipt-preview"><strong>'+money(payment.amount_cents)+' · '+esc(methods[payment.method])+'</strong>'+
+   '<a class="text-action" href="'+esc(payment.receipt_url)+'" target="_blank" rel="noopener noreferrer" data-res-view-receipt>Ver justificante</a>'+
+   '<button type="button" class="text-action" data-res-copy-receipt>Copiar enlace</button></div>':'';
+  shell(title,preview+'<p>'+instructions+'</p><label class="ticket-field">Mensaje<textarea data-res-share-text rows="'+(payment?10:12)+'"></textarea></label>'+
+   '<div class="reservation-row-actions">'+(canOpen?'<a class="ticket-btn primary" data-res-share-web target="_blank" rel="noopener noreferrer">'+(mobile?'Abrir WhatsApp':'Abrir WhatsApp Web Business')+'</a>':'')+
+   '<button type="button" class="ticket-btn" data-res-share-copy>Copiar mensaje</button><button type="button" class="ticket-btn" data-res-share-back>Volver a la reserva</button></div>');
+  var text=modal.querySelector('[data-res-share-text]'),web=modal.querySelector('[data-res-share-web]');
+  text.value=payment?receiptMessage(o,payment):whatsAppMessage(data,link);
+  if(web){
+   var update=()=>{web.href=whatsAppUrl(o.phone,text.value,mobile);};
+   update();text.oninput=update;
+  }
+  async function copy(value,success,fallback){
+   try{await navigator.clipboard.writeText(value);message(success,'success');}
+   catch{fallback();}
+  }
+  modal.querySelector('[data-res-share-copy]').onclick=()=>copy(text.value,'Mensaje copiado.',()=>{
+   text.focus();text.select();message('Copia el texto seleccionado.');
+  });
+  if(payment)modal.querySelector('[data-res-copy-receipt]').onclick=()=>copy(payment.receipt_url,'Enlace copiado.',()=>{
+   message('Abre «Ver justificante» y copia la dirección.','error');
+  });
   modal.querySelector('[data-res-share-back]').onclick=()=>showDetail(data);
   message('Preparar o abrir el mensaje no lo marca como enviado.');
  }
- function showDetail(data){
+ function showDetail(data,saved){
   detail=data;var o=data.order,closed=['cancelled','expired'].includes(o.occupancy_status),canPay=!closed&&Number(o.outstanding_cents)>0;
-  var payments=data.payments.map(p=>'<tr><td>'+esc(p.paid_at)+'</td><td>'+esc(methods[p.method]||p.method)+(p.kind==='refund'?' · Devolución':'')+(Number(p.review_required)?' · Requiere revisión':'')+'</td><td class="reservation-number">'+(p.kind==='refund'?'−':'')+money(p.amount_cents)+'</td><td>'+esc(p.reference||'')+(p.notes?'<small>'+esc(p.notes)+'</small>':'')+'</td></tr>').join('');
+  var withReceipts=data.payments.some(p=>p.receipt_url);
+  var payments=data.payments.map(p=>paymentRow(p,withReceipts)).join('');
   var links=data.links.map(l=>'<li><div><strong>'+money(l.amount_cents)+'</strong><span>'+esc(linkStates[l.status])+'</span><small>Creado '+esc(l.created_at)+' · Vence '+esc(l.expires_at)+'</small><small>'+esc(({sent:'Correo aceptado para envío',failed:'Correo no enviado',pending:'Envío en curso o pendiente de comprobación'})[l.email_status]||'Sin envío de correo')+'</small></div><div class="reservation-row-actions">'+(['pending','processing'].includes(l.status)?'<button type="button" class="ticket-btn" data-res-copy="'+l.id+'">Copiar enlace</button><a class="text-action" href="'+esc(l.url)+'" target="_blank" rel="noopener">Ver enlace</a>':'')+(l.status==='pending'?'<button type="button" class="ticket-btn" data-res-whatsapp-link="'+l.id+'">Preparar pago en WhatsApp</button>':'')+(l.status==='pending'&&o.email&&l.email_status==='failed'?'<button type="button" class="ticket-btn" data-res-email="'+l.id+'">Reintentar correo</button>':'')+(['pending','failed'].includes(l.status)?'<button type="button" class="text-action" data-res-cancel-link="'+l.id+'">Cancelar enlace</button>':'')+(l.status==='processing'&&session.is_owner?'<button type="button" class="text-action" data-res-reconcile="'+l.id+'">Revisar pago en curso</button>':'')+'</div></li>').join('');
   var editAction=o.occupancy_status==='cancelled'?'':'<button type="button" class="ticket-btn primary" data-res-edit-open>Editar reserva</button>';
-  shell(o.name,'<div class="reservation-detail-meta">'+pill(o)+'<span>Plazas: '+esc(occupancy[o.occupancy_status])+'</span><span>'+esc(o.event_title)+' · '+Number(o.ticket_quantity)+' personas · #'+esc(o.redsys_order)+'</span><span>'+esc(o.phone)+(o.email?' · '+esc(o.email):'')+'</span></div>'+
+  shell(o.name,(saved?'<div class="reservation-receipt-saved">'+receiptButton(saved)+'</div>':'')+'<div class="reservation-detail-meta">'+pill(o)+'<span>Plazas: '+esc(occupancy[o.occupancy_status])+'</span><span>'+esc(o.event_title)+' · '+Number(o.ticket_quantity)+' personas · #'+esc(o.redsys_order)+'</span><span>'+esc(o.phone)+(o.email?' · '+esc(o.email):'')+'</span></div>'+
    '<section class="reservation-history"><h3>Menús reservados</h3>'+data.items.map(i=>{
     var named=(data.attendees||[]).filter(a=>Number(a.ticket_type_id)===Number(i.ticket_type_id)&&a.attendee_name).map(a=>esc(a.attendee_name));
     return '<p>'+Number(i.quantity)+' × '+esc(i.ticket_type_name)+' · '+money(i.unit_price_cents)+' por persona · '+money(i.total_cents)+(named.length?'<small class="reservation-named-guests">'+named.join(' · ')+'</small>':'')+'</p>';
@@ -244,12 +288,16 @@ function init(options){
    (Number(o.refunded_cents)?'<p>Devoluciones registradas: '+money(o.refunded_cents)+'</p>':'')+(Number(o.credit_cents)||Number(o.review_cents)?'<p class="is-error">Pago que requiere revisión: '+money(o.review_cents||o.credit_cents)+'. Revisa el historial antes de registrar nuevos cobros.</p>':'')+
    (Number(data.processing_cents)?'<p class="reservation-processing">Hay '+money(data.processing_cents)+' en curso en la pasarela. Ese importe queda reservado hasta que se confirme el resultado.</p>':'')+
    '<div class="reservation-row-actions">'+(!closed?'<button type="button" class="ticket-btn" data-res-whatsapp>Confirmación por WhatsApp</button>':'')+(canPay?'<button type="button" class="ticket-btn primary" data-res-operation="payments">Registrar pago manual</button><button type="button" class="ticket-btn" data-res-operation="links">Generar enlace de pago</button>':'')+(!closed?'<button type="button" class="text-action" data-res-operation="cancel">Cancelar reserva</button>':'')+(session.is_owner&&Number(o.paid_cents)>0?'<button type="button" class="text-action" data-res-operation="refunds">Registrar devolución</button>':'')+(o.economic_status==='paid'&&!closed?'<a class="ticket-btn" target="_blank" rel="noopener" href="/entradas/pedido/?token='+encodeURIComponent(o.public_token)+'">Ver entradas</a>':'')+'<button type="button" class="text-action" data-res-refresh>Actualizar ficha</button></div><div data-res-operation-form></div>'+
-   '<section class="reservation-history"><h3>Historial de pagos</h3>'+(payments?'<div class="reservation-table-wrap"><table class="reservation-table reservation-ledger"><thead><tr><th>Fecha y hora</th><th>Método</th><th>Importe</th><th>Referencia / notas</th></tr></thead><tbody>'+payments+'</tbody></table></div>':'<p>No se ha registrado ningún pago.</p>')+'</section>'+
+   '<section class="reservation-history"><h3>Historial de pagos</h3>'+(payments?'<div class="reservation-table-wrap"><table class="reservation-table reservation-ledger"><thead><tr><th>Fecha y hora</th><th>Método</th><th>Importe</th><th>Referencia / notas</th>'+(withReceipts?'<th>Justificante</th>':'')+'</tr></thead><tbody>'+payments+'</tbody></table></div>':'<p>No se ha registrado ningún pago.</p>')+'</section>'+
    '<section class="reservation-history"><h3>Enlaces de pago</h3>'+(links?'<ul class="reservation-links">'+links+'</ul>':'<p>No hay enlaces de pago.</p>')+'</section>'+
    '<section class="reservation-history"><h3>Observaciones internas</h3><p>'+esc(o.cash_payment_notes||'Sin observaciones.')+'</p></section><details class="reservation-history"><summary>Actividad de la reserva</summary>'+data.history.map(h=>'<p><time>'+esc(h.created_at)+'</time> · '+esc(h.actor)+' · '+esc(({reservation_email_requested:'Correo de reserva solicitado',reservation_created:'Reserva creada',reservation_updated:'Reserva modificada',reservation_payment_recorded:'Pago manual registrado',reservation_online_payment_confirmed:'Pago online confirmado',reservation_payment_link_created:'Enlace creado',reservation_cancelled:'Reserva cancelada',reservation_refund_recorded:'Devolución registrada',reservation_payment_link_cancelled:'Enlace cancelado',reservation_payment_attempt_reconciled:'Intento cerrado tras comprobación en Redsys',reservation_online_payment_review:'Pago online pendiente de revisión'})[h.action]||h.action)+'</p>').join('')+'</details>',editAction);
   detail=data;
   modal.querySelector('[data-res-whatsapp]')?.addEventListener('click',()=>shareWhatsApp(data));
-  modal.querySelectorAll('[data-res-whatsapp-link]').forEach(b=>b.onclick=()=>shareWhatsApp(data,data.links.find(l=>String(l.id)===b.dataset.resWhatsappLink)));
+  modal.querySelectorAll('[data-res-whatsapp-link]').forEach(b=>b.onclick=()=>shareWhatsApp(data,{link:data.links.find(l=>String(l.id)===b.dataset.resWhatsappLink)}));
+  modal.querySelectorAll('[data-res-receipt]').forEach(b=>b.onclick=()=>{
+   var payment=data.payments.find(p=>String(p.id)===b.dataset.resReceipt);
+   if(payment?.receipt_url)shareWhatsApp(data,{payment});
+  });
   modal.querySelector('[data-res-refresh]').onclick=()=>open(o.id);
   var editButton=modal.querySelector('[data-res-edit-open]');
   if(editButton)editButton.onclick=async()=>{
@@ -281,5 +329,5 @@ function init(options){
  entry?.addEventListener('click',async()=>{trigger=entry;entry.disabled=true;try{await loadMeta();editForm(null);}catch(e){options.error(e.message);}finally{entry.disabled=false;}});
  return {open};
 }
-window.PerigalloReservations={init,table,summary,actions,pill,whatsAppMessage,whatsAppUrl};
+window.PerigalloReservations={init,table,summary,actions,pill,whatsAppMessage,whatsAppUrl,receiptMessage};
 })();

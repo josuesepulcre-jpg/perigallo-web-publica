@@ -145,3 +145,51 @@ $p->prepare('UPDATE events SET capacity=20 WHERE id=?')->execute([$quotaEvent]);
 $p->prepare('UPDATE ticket_types SET capacity=0,manual_reserve_capacity=0 WHERE id=?')->execute([$quotaType]);check($t->adminGetEvent($quotaEvent)['available'],0,'historical commitments beyond quota never underflow');
 echo "PASS event availability respects enabled menus, manual quotas and physical capacity\n";
 echo "PASS reservation lifecycle, mixed payments, signed callbacks, reports, refunds, idempotency, permissions, QR and concurrent capacity\n";
+
+// A receipt is scoped to one manual movement, even after subsequent collections or refunds.
+$sample=fixture();
+$sample['quantity']=4;
+$sample['unit_price_euros']='120';
+$sample['email']='';
+$demo=$t->adminCreateReservation($sample,'qa',true);
+$demoId=(int)$demo['order']['id'];
+$manual=['request_id'=>keyForTest(),'expected_revision'=>$demo['order']['reservation_revision'],
+    'method'=>'card_present','amount_euros'=>'120','reference'=>'Private reference','notes'=>'Internal memo'];
+$demo=$t->adminReservationPayment($demoId,$manual,'qa');
+$url=$demo['payments'][0]['receipt_url'];
+$token=parse_url($url,PHP_URL_FRAGMENT);
+check(str_starts_with($url,app_base_url().'/entradas/justificante/#'),true,'receipt route');
+check(str_contains($url,$demo['order']['public_token']),false,'receipt URL never includes order token');
+check($t->adminReservationDetail($demoId)['payments'][0]['receipt_url'],$url,'existing payment can be shared again');
+check($t->adminReservationPayment($demoId,$manual,'qa')['payments'][0]['receipt_url'],$url,'retry has same receipt');
+$view=$t->reservationPublicReceipt($token);
+check($view['amount_cents'],12000,'receipt amount');
+check($view['method'],'card_present','method');
+check($view['outstanding_cents'],36000,'live balance');
+check($view['reference'],$demo['order']['redsys_order'],'external reference');
+check(array_diff(array_keys($view),['reference','name','event_title','is_test','amount_cents','paid_at','method','total_cents','paid_cents','refunded_cents','outstanding_cents','occupancy_status']),[],'public fields only');
+check(activeTickets($demoId),0,'reading receipt does not issue QR');
+rejected(fn()=>$t->reservationPublicReceipt($demo['order']['public_token']),'order token is not a receipt');
+rejected(fn()=>$t->reservationPublicReceipt(substr($token,0,-1).(str_ends_with($token,'A')?'B':'A')),'invalid receipt signature');
+foreach(['bank_transfer','other','cash'] as $method){
+    $demo=pay($demo,'120',$method);
+    $last=end($demo['payments']);
+    $otherToken=parse_url($last['receipt_url'],PHP_URL_FRAGMENT);
+    check($t->reservationPublicReceipt($otherToken)['method'],$method,'manual method');
+    rejected(fn()=>$t->reservationPublicReceipt($last['id'].substr($token,strpos($token,'-'))),'swapped payment id');
+}
+check($t->reservationPublicReceipt($token)['paid_cents'],48000,'live settled balance');
+check($t->reservationPublicReceipt($token)['amount_cents'],12000,'original payment unchanged');
+$demo=$t->adminReservationPayment($demoId,['request_id'=>keyForTest(),'confirmed'=>true,'method'=>'cash',
+    'amount_euros'=>'35','expected_revision'=>$demo['order']['reservation_revision']],'qa',true);
+check(isset($demo['payments'][4]['receipt_url']),false,'no receipt for a refund');
+check($t->reservationPublicReceipt($token)['refunded_cents'],3500,'refund visible');
+check($t->reservationPublicReceipt($token)['paid_cents'],44500,'net after refund');
+$demo=$t->adminUpdateReservation($demoId,['first_name'=>'Nuevo','last_name'=>'Titular','phone'=>'600000000',
+    'quantity'=>4,'expected_revision'=>$demo['order']['reservation_revision']],'qa',true);
+rejected(fn()=>$t->reservationPublicReceipt($token),'old link cannot reveal a new holder');
+$token=parse_url($demo['payments'][0]['receipt_url'],PHP_URL_FRAGMENT);
+$t->adminCancelReservation($demoId,['expected_revision'=>$demo['order']['reservation_revision'],'reason'=>'QA'],'qa');
+check($t->reservationPublicReceipt($token)['occupancy_status'],'cancelled','historical receipt shows cancellation');
+check(isset($late['payments'][1]['receipt_url']),false,'no receipt for online payment under review');
+echo "PASS signed manual receipt, isolated public fields, replay, current balance, refunds and holder changes\n";
