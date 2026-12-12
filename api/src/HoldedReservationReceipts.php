@@ -61,7 +61,7 @@ final class HoldedReservationReceipts
             if ($row['kind']==='refund' || !$row['status'] || $row['status']==='requires_review') {
                 $status='requires_review';
                 $message=match ($row['error_code']) {
-                    'invoice_required' => 'Este cobro requiere factura según la configuración de Holded.',
+                    'invoice_required' => 'El cliente ha solicitado factura. Revisar la reserva en Holded.',
                     'holded_tax_mapping' => 'Revisar el desglose de impuestos y gastos de la reserva.',
                     'not_a_draft' => 'Holded devolvió un ticket que no está en borrador. Revisar antes de continuar.',
                     default => 'Revisar los movimientos de esta reserva en Holded.',
@@ -217,7 +217,11 @@ final class HoldedReservationReceipts
         if ($this->client->configIssues() || $policy->configurationIssues('salesreceipt')) {
             throw new HoldedException('Revisar configuración.',safeCode:'holded_configuration');
         }
-        if ($policy->documentType(['billing_requested'=>$p['billing_requested'],'total_cents'=>$p['amount_cents']])!=='salesreceipt') {
+        if ($policy->documentType([
+            'payment_method'=>$p['method'],
+            'billing_requested'=>$p['billing_requested'],
+            'total_cents'=>$p['amount_cents'],
+        ])!=='salesreceipt') {
             throw new HoldedException('Revisar factura.',safeCode:'invoice_required');
         }
         $q=$this->pdo->prepare('SELECT DISTINCT i.tax_rate,i.unit_fee_cents,e.title FROM ticket_order_items i

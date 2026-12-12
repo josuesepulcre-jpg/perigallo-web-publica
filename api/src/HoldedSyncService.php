@@ -171,6 +171,7 @@ final class HoldedSyncService
             if (!$order) throw new RuntimeException('Pedido no encontrado.');
             $documentType = (string) $order['holded_document_type'];
             $documentId = (string) ($order['holded_document_id'] ?? '');
+            $recovered = null;
             if ($documentId === '') {
                 try {
                     $document = $this->issueDocument($order, $documentType);
@@ -183,7 +184,13 @@ final class HoldedSyncService
                     // ID aunque el documento ya se haya creado. La referencia
                     // única se guarda también en description para recuperarlo
                     // con una lectura, sin repetir la escritura.
-                    $document = $this->findDocumentByReference($order, $documentType);
+                    try {
+                        $recovered = $this->findDocumentByReference($order, $documentType);
+                    } catch (HoldedException $error) {
+                        // The POST may have succeeded. A failed lookup without an ID cannot be replayed safely.
+                        throw new HoldedException('Revisar el documento en Holded.', safeCode: 'holded_ambiguous_write');
+                    }
+                    $document = $recovered;
                     $documentId = $this->externalId($document);
                 }
                 if ($documentId === '') throw new HoldedException('Holded no devolvió el identificador del documento.', null, null, false, 'holded_invalid_response');
@@ -191,6 +198,16 @@ final class HoldedSyncService
                 // el siguiente worker reutiliza este documento y jamás emite otro.
                 $this->rememberDocument($orderId, $documentType, $documentId, $this->documentNumber($document));
                 $this->log($orderId, 'issue_' . $documentType, 'succeeded', (int) $order['holded_sync_attempts'], null, $documentId, null, null);
+            }
+            if ($documentType === 'salesreceipt' && $order['payment_method'] === 'card') {
+                // Verify the account's draft setting after saving the ID, so a failed read cannot reissue it.
+                $receipt = $recovered ?? $this->findDocumentByReference($order, $documentType);
+                if (!$receipt) {
+                    throw new HoldedException('Borrador pendiente de verificación.', retryable: true, safeCode: 'holded_draft_pending');
+                }
+                if ($this->externalId($receipt) !== $documentId || ($receipt['draft'] ?? null) !== true) {
+                    throw new HoldedException('No se pudo confirmar el borrador de tarjeta.', safeCode: 'holded_draft_unverified');
+                }
             }
             if ($documentType === 'invoice' && filter_var(env_value('HOLDED_AUTO_APPROVE', 'false'), FILTER_VALIDATE_BOOLEAN)) {
                 $this->client->approveInvoice($documentId);
@@ -436,15 +453,24 @@ final class HoldedSyncService
     private function findDocumentByReference(array $order, string $documentType): array
     {
         $date = (new DateTimeImmutable((string) $order['paid_at']))->format('Y-m-d');
-        $page = $documentType === 'invoice'
-            ? $this->client->invoices(['limit' => 200, 'start_date' => $date, 'end_date' => $date])
-            : $this->client->salesReceipts(['limit' => 200, 'start_date' => $date, 'end_date' => $date]);
+        $filters = ['limit' => 200, 'start_date' => $date, 'end_date' => $date];
         $reference = $this->documentReference($order);
-        foreach (($page['items'] ?? []) as $item) {
-            if (is_array($item) && (string) ($item['description'] ?? '') === $reference) {
-                return $item;
+        $seen = [];
+        do {
+            $page = $documentType === 'invoice'
+                ? $this->client->invoices($filters)
+                : $this->client->salesReceipts($filters);
+            foreach (($page['items'] ?? []) as $item) {
+                if (is_array($item) && (string) ($item['description'] ?? '') === $reference) {
+                    return $item;
+                }
             }
-        }
+            if (empty($page['has_more'])) break;
+            $cursor = $page['cursor'] ?? '';
+            if (!$cursor || isset($seen[$cursor]) || count($seen) >= 20) break;
+            $seen[$cursor] = true;
+            $filters['cursor'] = $cursor;
+        } while (true);
         return [];
     }
 
@@ -559,7 +585,14 @@ final class HoldedSyncService
 
     private function loadOrder(int $orderId, bool $forUpdate): ?array
     {
-        $statement = $this->pdo->prepare('SELECT * FROM ticket_orders WHERE id = ? LIMIT 1' . ($forUpdate ? ' FOR UPDATE' : ''));
+        // Only the confirmed attempt identifies the method. Unused links and denials are not payments.
+        $statement = $this->pdo->prepare(
+            'SELECT o.*, (SELECT a.payment_method FROM payment_attempts a
+                WHERE a.order_id = o.id AND a.status = "accepted" AND a.amount_cents = o.total_cents
+                  AND a.currency = o.currency AND a.environment IN ("production","real")
+                ORDER BY a.id DESC LIMIT 1) AS payment_method
+             FROM ticket_orders o WHERE o.id = ? LIMIT 1' . ($forUpdate ? ' FOR UPDATE' : '')
+        );
         $statement->execute([$orderId]);
         return $statement->fetch() ?: null;
     }
