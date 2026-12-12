@@ -1446,13 +1446,16 @@
   }
 
   function isFiscalOrder(order) {
-    return Number(order.is_test) !== 1 && order.sales_channel !== "cash" && order.environment === "production" && (order.payment_status === "paid" || order.status === "paid");
+    return Number(order.is_test) !== 1 && order.sales_channel !== "cash" && order.environment === "production" && (order.holded_by_receipt || order.payment_status === "paid" || order.status === "paid");
   }
 
   function billingOrderRow(order) {
     var fiscal = holdedStatus(order.holded_status);
     var reference = order.redsys_order || order.test_reference || ("Pedido " + order.id);
-    var documentType = order.holded_document_type === "invoice" ? "Factura" : order.holded_document_type === "salesreceipt" ? "Recibo simplificado" : "Pendiente de determinar";
+    var byReceipt = order.holded_by_receipt;
+    var amounts = order.payments_by_method || {};
+    var collected = byReceipt ? Number(amounts.card_online || 0) + Number(amounts.card_present || 0) : order.total_cents;
+    var documentType = byReceipt ? "Tickets de tarjeta" : order.holded_document_type === "invoice" ? "Factura" : order.holded_document_type === "salesreceipt" ? "Recibo simplificado" : "Pendiente de determinar";
     var document = order.holded_document_number ? documentType + " · " + order.holded_document_number : documentType;
     var detail = order.holded_last_error
       ? '<small class="admin-billing-detail is-warning">' + escapeHtml(order.holded_last_error) + '</small>'
@@ -1461,13 +1464,13 @@
         : order.holded_next_attempt_at
           ? '<small class="admin-billing-detail">Próximo intento ' + escapeHtml(formatDate(order.holded_next_attempt_at, true)) + '</small>'
           : '';
-    var retry = order.holded_status !== "synced"
+    var retry = !byReceipt && order.holded_status !== "synced"
       ? '<button type="button" class="text-action" data-billing-retry="' + Number(order.id) + '">Preparar reintento</button>'
       : '';
     return '<article class="admin-billing-row">' +
-      '<div><strong>' + escapeHtml(order.name || "Comprador sin nombre") + '</strong><small>' + escapeHtml(order.event_title || "Evento por asignar") + ' · ' + escapeHtml(reference) + ' · Cobrado ' + escapeHtml(formatDate(order.paid_at, true)) + '</small>' + detail + '</div>' +
-      '<span>' + escapeHtml(document) + (Number(order.billing_requested) ? '<small>Datos fiscales solicitados</small>' : '<small>Venta de entrada</small>') + '</span>' +
-      '<span class="admin-billing-amount">' + escapeHtml(formatMoney(order.total_cents)) + '</span>' +
+      '<div><strong>' + escapeHtml(order.name || "Comprador sin nombre") + '</strong><small>' + escapeHtml(order.event_title || "Evento por asignar") + ' · ' + escapeHtml(reference) + (byReceipt ? ' · Cobros por separado' : ' · Cobrado ' + escapeHtml(formatDate(order.paid_at, true))) + '</small>' + detail + '</div>' +
+      '<span>' + escapeHtml(document) + (byReceipt ? '<small>Por movimiento</small>' : Number(order.billing_requested) ? '<small>Datos fiscales solicitados</small>' : '<small>Venta de entrada</small>') + '</span>' +
+      '<span class="admin-billing-amount">' + escapeHtml(formatMoney(collected)) + '</span>' +
       '<span class="admin-billing-status is-' + escapeHtml(fiscal.tone) + '">' + escapeHtml(fiscal.label) + '</span>' +
       '<div class="admin-billing-actions"><a class="text-action" href="/admin/ventas/?order=' + Number(order.id) + '">Ver venta</a>' + retry + '</div>' +
     '</article>';
@@ -1493,7 +1496,7 @@
     root.innerHTML =
       '<header class="admin-page-heading admin-page-heading-compact"><div><span class="ticket-eyebrow">Administración financiera</span><h1>Facturación y <em>Holded.</em></h1><p>Cada venta real de entradas se refleja aquí y se sincroniza de forma asíncrona con Holded. El cobro en Redsys no depende de esta sincronización.</p></div><a class="ticket-btn" href="/admin/ventas/">Ver pedidos y ventas</a></header>' +
       '<section class="admin-billing-health"><div><span class="ticket-eyebrow">Estado de integración</span><strong>' + escapeHtml(integrationState) + '</strong><p>Entorno Holded: ' + escapeHtml(integration.environment || "production") + ' · ' + (integration.configured ? "Configuración completa" : "Revisión de configuración requerida") + '</p>' + missing + '</div><div><span class="ticket-eyebrow">Flujo de venta</span><p>Redsys confirma el pago → Perigallo registra el pedido → la cola crea el documento en Holded → el cron registra el pago.</p><small>Los reintentos no emiten documentos desde el navegador.</small></div></section>' +
-      '<section class="admin-stat-grid admin-billing-stats" aria-label="Resumen de facturación"><article><span>Ventas cobradas</span><strong>' + fiscalOrders.length + '</strong><small>Pedidos reales en producción</small></article><article><span>Sincronizadas</span><strong>' + Number(counts.synced || 0) + '</strong><small>Documento y pago registrados</small></article><article><span>Pendientes</span><strong>' + (Number(counts.pending || 0) + Number(counts.processing || 0)) + '</strong><small>Esperan al cron de Holded</small></article><article><span>Revisión</span><strong>' + (Number(counts.requires_review || 0) + Number(counts.error || 0)) + '</strong><small>Requieren atención administrativa</small></article></section>' +
+      '<section class="admin-stat-grid admin-billing-stats" aria-label="Resumen de facturación"><article><span>Ventas cobradas</span><strong>' + fiscalOrders.length + '</strong><small>Pedidos reales en producción</small></article><article><span>Sincronizadas</span><strong>' + Number(counts.synced || 0) + '</strong><small>Documentos vinculados en Holded</small></article><article><span>Pendientes</span><strong>' + (Number(counts.pending || 0) + Number(counts.processing || 0)) + '</strong><small>Esperan al cron de Holded</small></article><article><span>Revisión</span><strong>' + (Number(counts.requires_review || 0) + Number(counts.error || 0)) + '</strong><small>Requieren atención administrativa</small></article></section>' +
       '<section class="admin-dashboard-section"><div class="admin-section-label"><div><span class="ticket-eyebrow">Documentos de ventas</span><h2>Seguimiento fiscal</h2></div><button type="button" class="text-action" data-billing-refresh>Actualizar estado</button></div>' +
       '<div class="admin-filter-group admin-billing-filters">' + filters.map(function (item) { return '<button type="button" data-billing-filter="' + item[0] + '"' + (activeFilter === item[0] ? ' class="is-active"' : '') + '>' + item[1] + ' <span>' + (item[0] === "all" ? fiscalOrders.length : Number(counts[item[0]] || 0)) + '</span></button>'; }).join("") + '</div>' +
       '<div class="admin-billing-list">' + (rows.length ? rows.map(billingOrderRow).join("") : '<div class="admin-empty"><strong>No hay ventas en este estado.</strong><span>Las ventas reales cobradas mediante el checkout aparecerán aquí cuando Redsys las confirme.</span></div>') + '</div></section>';

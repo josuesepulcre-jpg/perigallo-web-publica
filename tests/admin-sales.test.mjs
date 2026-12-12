@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 const source = readFileSync(new URL('../assets/js/admin-backoffice.js', import.meta.url), 'utf8');
 const ctx = vm.createContext({Intl, Date, URL, window: {location: {origin:'https://example.test', hostname:'example.test'}}, document:{addEventListener:()=>{},body:{getAttribute:()=> 'manual'}}});
 // Exercise the real closure functions without starting the browser UI or making API calls.
-vm.runInContext(source.replace('  initTicketShare();', `  globalThis.sales = {isClosedOrder, isDoorPaymentPending, isExpiredReservation, isPendingReservation, isSoldOrder, canOpenPayment, salesOrderMatches, orderOrigin, orderNotes, orderContactUrl, orderActions, renderOrdersRows, reservationDateText, eventCard}; state.session = {role:'admin'}; return;\n  initTicketShare();`), ctx);
+vm.runInContext(source.replace('  initTicketShare();', `  globalThis.sales = {isFiscalOrder, billingOrderRow, isClosedOrder, isDoorPaymentPending, isExpiredReservation, isPendingReservation, isSoldOrder, canOpenPayment, salesOrderMatches, orderOrigin, orderNotes, orderContactUrl, orderActions, renderOrdersRows, reservationDateText, eventCard}; state.session = {role:'admin'}; return;\n  initTicketShare();`), ctx);
 const s = ctx.sales;
 const pending = {id:1, name:'Cliente de prueba', status:'pending', payment_status:'pending', sales_channel:'manual_card', public_token:'test-token', phone:'+34 600 000 000', reservation_expires_at:'2099-12-25 14:00:00', cash_payment_notes:'[season-op:test-operation][request:abc] Mesa junto a la ventana', total_cents:13000, ticket_quantity:2};
 const paid = {...pending, status:'paid', payment_status:'paid'};
@@ -81,4 +81,15 @@ test('el desglose de plazas cuenta solo las reservas y ventas comprometidas', ()
  assert.match(summary(rows), /Plazas comprometidas<\/span><strong>7<\/strong><small>4 adultos · 3 niños<\/small>/);
  assert.match(summary([sale]), /1 adulto · 1 niño/);
  assert.match(summary([]), /0 adultos · 0 niños/);
+});
+
+test('facturación muestra solo la tarjeta en una reserva parcial y no ofrece reemitir el pedido',()=>{
+ const partial={...pending,environment:'production',sales_channel:'reservation',total_cents:48000,holded_by_receipt:true,
+  payments_by_method:{card_online:6000,card_present:6000,cash:2000},holded_status:'pending'};
+ assert.equal(s.isFiscalOrder(partial),true);
+ assert.equal(s.isFiscalOrder({...partial,is_test:1}),false);
+ const row=s.billingOrderRow(partial);
+ assert.match(row,/120,00/);
+ assert.match(row,/Tickets de tarjeta/);
+ assert.doesNotMatch(row,/480,00|data-billing-retry/);
 });

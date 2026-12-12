@@ -115,3 +115,27 @@ acceso a esas operaciones antes de activar producción.
 
 La tabla `holded_refund_requests` prepara la trazabilidad de abonos/rectificativas;
 no devuelve dinero ni emite notas automáticamente.
+
+## Cobros de reservas con tarjeta
+
+Antes de activar esta versión, aplicar una vez la migración aditiva
+`033_holded_reservation_receipts.sql`. Crea la cola con una clave por
+movimiento. No carga operaciones anteriores. Los tickets de tarjeta presencial
+y de Redsys se preparan al registrar el cobro, aunque quede saldo pendiente.
+El proceso habitual de Holded los recoge en su siguiente ejecución. No hay
+llamadas externas en la transacción de cobro.
+
+La referencia de búsqueda es `Reserva Perigallo <referencia> / Pago <id>`.
+Se usa la fecha del movimiento y el importe cobrado, con el IVA de las líneas
+de la reserva. El modo borrador debe estar activo en la cuenta de Holded.
+No se aprueba el documento, no se registra otro pago y no se envía por correo.
+Se comprueba el importe, la moneda, la fecha y el estado de borrador mediante
+lectura. Una escritura ambigua solo permite volver a consultar el ticket.
+Si no se confirma, revisar en Holded antes de intervenir.
+
+Las reservas con cobros por tarjeta se excluyen de la emisión por el total del
+pedido. El efectivo queda fuera. Las devoluciones, la mezcla con transferencias,
+los casos de factura nominal, importes que superan el límite por cobro y
+desgloses fiscales incompatibles requieren revisión. Los demás canales
+conservan su circuito previo. El estado de cada movimiento se consulta en
+«Historial de pagos» y el acumulado de tarjeta en «Facturación».
