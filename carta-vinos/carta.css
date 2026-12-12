@@ -1,0 +1,312 @@
+* {
+  box-sizing: border-box;
+}
+
+html {
+  scroll-padding-top: 4.25rem;
+}
+
+body {
+  margin: 0;
+  background: var(--ivory);
+  color: var(--coal);
+  font-family: var(--body-font);
+  line-height: 1.55;
+}
+
+.hero {
+  background: var(--green);
+  color: var(--white);
+  text-align: center;
+  padding: 32px 20px 34px;
+}
+
+.symbol,
+.wordmark {
+  display: block;
+  height: auto;
+  margin-inline: auto;
+}
+
+.symbol {
+  width: 30px;
+  margin-bottom: 14px;
+  filter: brightness(0) invert(1);
+}
+
+.wordmark {
+  width: min(174px, 70vw);
+}
+
+.estate,
+.measure,
+.footer {
+  text-transform: uppercase;
+}
+
+.estate {
+  font-size: .68rem;
+  letter-spacing: .22em;
+  margin: 11px 0 25px;
+}
+
+.hero h1 {
+  font-size: clamp(2.2rem, 7vw, 3.8rem);
+  font-weight: 400;
+  line-height: 1.08;
+  margin: 0 0 9px;
+}
+
+.measure {
+  font-size: .75rem;
+  letter-spacing: .1em;
+  margin: 0;
+}
+
+.categories {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  display: flex;
+  justify-content: center;
+  flex-wrap: wrap;
+  column-gap: 2px;
+  padding: 4px 6px;
+  border-bottom: 1px solid #d5d9d1;
+  background: var(--ivory);
+}
+
+.categories a,
+.downloads a {
+  color: var(--green);
+  font-weight: 500;
+}
+
+.categories a {
+  display: grid;
+  place-items: center;
+  min-height: 44px;
+  padding-inline: clamp(5px, 1.3vw, 14px);
+  font-size: .875rem;
+  text-decoration: none;
+}
+
+.categories a:hover,
+.categories a:focus-visible,
+.downloads a {
+  text-decoration: underline;
+  text-underline-offset: .24em;
+}
+
+.menu {
+  max-width: 760px;
+  margin-inline: auto;
+  padding: 0 clamp(20px, 5vw, 46px) 28px;
+}
+
+.downloads {
+  margin: 14px 0 10px;
+  text-align: right;
+}
+
+.downloads a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  font-size: .875rem;
+}
+
+.section {
+  margin-bottom: 32px;
+}
+
+.section h2 {
+  margin: 0;
+  padding-bottom: 8px;
+  border-bottom: 2px solid var(--green);
+  color: var(--green);
+  font-size: 1.65rem;
+  line-height: 1.2;
+  font-weight: 500;
+}
+
+.wine {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 4px 12px;
+  padding: 14px 0;
+  border-bottom: 1px solid #d5d9d1;
+}
+
+.wine h3 {
+  margin: 0;
+  font-size: 1.125rem;
+  line-height: 1.36;
+  font-weight: 500;
+  overflow-wrap: anywhere;
+}
+
+.price {
+  color: var(--green);
+  font-size: 1.125rem;
+  line-height: 1.36;
+  font-weight: 500;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.details {
+  grid-column: 1 / -1;
+}
+
+.details p {
+  margin: 0;
+  color: var(--reading-dark);
+  font-size: .9375rem;
+}
+
+.details p:first-child {
+  color: var(--green);
+}
+
+.note {
+  margin: 0;
+  color: var(--reading-dark);
+  font-size: .875rem;
+}
+
+.footer {
+  background: var(--green);
+  color: var(--white);
+  padding: 20px;
+  text-align: center;
+  font-size: .7rem;
+  letter-spacing: .14em;
+}
+
+.skip {
+  position: absolute;
+  top: -100px;
+  left: 8px;
+  z-index: 2;
+  background: var(--white);
+  color: var(--green);
+  padding: 10px 14px;
+}
+
+.skip:focus {
+  top: 8px;
+}
+
+@media (max-width: 374px) {
+  html {
+    scroll-padding-top: 7rem;
+  }
+
+  .categories {
+    display: grid;
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+  }
+
+  .categories a {
+    grid-column: span 2;
+  }
+
+  .categories a:nth-last-child(-n + 2) {
+    grid-column: span 3;
+  }
+}
+
+@page {
+  size: A4;
+  margin: 11mm 13mm;
+}
+
+@media print {
+  html {
+    print-color-adjust: exact;
+    -webkit-print-color-adjust: exact;
+  }
+
+  body {
+    background: white;
+  }
+
+  .categories,
+  .downloads,
+  .skip,
+  .footer {
+    display: none;
+  }
+
+  .hero {
+    padding: 10pt 14pt 11pt;
+  }
+
+  .symbol {
+    width: 12pt;
+    margin-bottom: 5pt;
+  }
+
+  .wordmark {
+    width: 95pt;
+  }
+
+  .estate {
+    margin: 5pt 0 7pt;
+    font-size: 6.5pt;
+  }
+
+  .hero h1 {
+    margin-bottom: 4pt;
+    font-size: 24pt;
+  }
+
+  .measure {
+    font-size: 7.5pt;
+  }
+
+  .menu {
+    max-width: none;
+    padding: 0;
+  }
+
+  .section {
+    margin: 9pt 0 0;
+  }
+
+  .section h2 {
+    padding-bottom: 2pt;
+    font-size: 13pt;
+    border-bottom-width: 1pt;
+    break-after: avoid;
+  }
+
+  .wine {
+    gap: 0 10pt;
+    padding: 3pt 0;
+    break-inside: avoid;
+  }
+
+  .wine h3,
+  .price {
+    font-size: 10.5pt;
+    line-height: 1.25;
+  }
+
+  .details {
+    font-size: 9pt;
+    line-height: 1.28;
+  }
+
+  .details p {
+    display: inline;
+    font-size: inherit;
+  }
+
+  .note {
+    margin-top: 10pt;
+    font-size: 8pt;
+    break-inside: avoid;
+  }
+}
