@@ -186,7 +186,53 @@ trait ReservationOperations
         $q=$this->pdo->prepare('SELECT i.*,e.starts_at AS event_starts_at FROM ticket_order_items i JOIN events e ON e.id=i.event_id WHERE i.order_id=? AND i.quantity>0 ORDER BY i.id');$q->execute([$id]);$items=$q->fetchAll();
         $q=$this->pdo->prepare('SELECT l.*, (SELECT status FROM email_deliveries WHERE idempotency_key=CONCAT("reservation-link:",l.id)) AS email_status FROM ticket_reservation_links l WHERE order_id=? ORDER BY id DESC');$q->execute([$id]);$links=$q->fetchAll();foreach($links as &$l){$l['url']=app_base_url().'/entradas/pago-reserva/?token='.rawurlencode($l['public_token']);if($l['status']==='pending'&&strtotime($l['expires_at'])<=time())$l['status']='expired';}unset($l);
         $q=$this->pdo->prepare('SELECT action,actor,context_json,created_at FROM ticket_admin_audit_logs WHERE entity_type="ticket_order" AND entity_id=? ORDER BY id DESC LIMIT 50');$q->execute([$id]);
-        return ['order'=>$o,'items'=>$items,'attendees'=>$this->reservationAttendees($id),'payments'=>$this->reservationPayments($id),'links'=>$links,'history'=>$q->fetchAll(),'processing_cents'=>$this->reservationHolds($id)];
+        $payments=$this->reservationPayments($id);
+        foreach($payments as &$payment){
+            $token=$this->reservationReceiptToken($o,$payment);
+            if($token!==null)$payment['receipt_url']=app_base_url().'/entradas/justificante/#'.$token;
+        }
+        unset($payment);
+        return ['order'=>$o,'items'=>$items,'attendees'=>$this->reservationAttendees($id),'payments'=>$payments,'links'=>$links,'history'=>$q->fetchAll(),'processing_cents'=>$this->reservationHolds($id)];
+    }
+
+    // A read-only capability for one ledger entry. A change of holder invalidates old links.
+    private function reservationReceiptToken(array $order, array $payment): ?string
+    {
+        if ($order['sales_channel'] !== 'reservation' || $payment['kind'] !== 'receipt'
+            || !in_array($payment['method'], ['cash','card_present','bank_transfer','other'], true)
+            || !empty($payment['review_required']) || (int)$payment['amount_cents'] <= 0) {
+            return null;
+        }
+        $secret = env_value('APP_SECRET') ?: env_value('TICKET_QR_ENCRYPTION_KEY');
+        if (!$secret) return null;
+        $payload = json_encode(['reservation-receipt-v1', $order['public_token'], $order['name'],
+            (string)$payment['id'], $payment['idempotency_key']], JSON_THROW_ON_ERROR);
+        $signature = hash_hmac('sha256', $payload, $secret, true);
+        return $payment['id'].'-'.rtrim(strtr(base64_encode($signature), '+/', '-_'), '=');
+    }
+
+    public function reservationPublicReceipt(string $token): array
+    {
+        $missing = new RuntimeException('Este justificante no está disponible.', 404);
+        if (!preg_match('/^([1-9][0-9]{0,18})-[A-Za-z0-9_-]{43}$/D', $token, $match)) throw $missing;
+        $query = $this->pdo->prepare('SELECT p.id,p.order_id,p.kind,p.method,p.amount_cents,p.paid_at,
+            p.idempotency_key,p.review_required,o.public_token,o.sales_channel,o.name,o.redsys_order,
+            o.total_cents,o.status,o.order_status,o.reservation_expires_at,o.reservation_revision,o.is_test,
+            (SELECT e.title FROM ticket_order_items i JOIN events e ON e.id=i.event_id
+             WHERE i.order_id=o.id AND i.quantity>0 ORDER BY i.id LIMIT 1) AS event_title
+            FROM ticket_reservation_payments p JOIN ticket_orders o ON o.id=p.order_id WHERE p.id=?');
+        $query->execute([$match[1]]);
+        $row = $query->fetch();
+        if (!$row || !hash_equals($this->reservationReceiptToken($row, $row) ?? '', $token)) throw $missing;
+
+        $balance = $this->reservationFinance($row, $this->reservationPayments((int)$row['order_id']));
+        return [
+            'reference' => $row['redsys_order'], 'name' => $row['name'], 'event_title' => $row['event_title'],
+            'is_test' => (bool)$row['is_test'], 'amount_cents' => (int)$row['amount_cents'],
+            'paid_at' => $row['paid_at'], 'method' => $row['method'], 'total_cents' => (int)$row['total_cents'],
+            'paid_cents' => $balance['paid_cents'], 'refunded_cents' => $balance['refunded_cents'],
+            'outstanding_cents' => $balance['outstanding_cents'], 'occupancy_status' => $balance['occupancy_status'],
+        ];
     }
 
     private function reservationAttendees(int $id): array
