@@ -119,6 +119,8 @@ final class HoldedSyncService
         $result['invoice_emails_sent'] = $invoiceDelivery['sent'];
         $result['invoice_email_errors'] = $invoiceDelivery['errors'];
         $this->markStaleProcessingForReview();
+        // Reservation cards use a separate queue. The original order must never be issued a second time.
+        $result['reservation_receipts'] = (new HoldedReservationReceipts($this->pdo, $this->client))->due($limit);
         return $result;
     }
 

@@ -51,3 +51,7 @@
  .reservation-receipt-preview strong{flex-basis:100%}
  .reservation-dialog .reservation-receipt-btn.ticket-btn{width:100%;min-height:44px}
 }
+
+.reservation-ledger .reservation-holded{color:var(--pg-gold-l,#d2c398)}
+.reservation-ledger .reservation-holded[data-holded-status=synced]{color:#98dec0}
+.reservation-ledger .reservation-holded:is([data-holded-status=requires_review],[data-holded-status=unlinked]){color:#efb39c}

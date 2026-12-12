@@ -44,8 +44,11 @@ function receiptButton(payment){
  return '<button type="button" class="ticket-btn reservation-receipt-btn" data-res-receipt="'+esc(payment.id)+'" aria-label="Justificante por WhatsApp de '+money(payment.amount_cents)+' del '+esc(payment.paid_at)+'">Justificante por WhatsApp</button>';
 }
 function paymentRow(payment,withReceipts){
+ var state=payment.holded_receipt_status;
+ var label={pending:'En cola',processing:'Procesando',verifying:'Comprobando ticket',synced:'Borrador creado',requires_review:'Requiere revisión',unlinked:'Sin ticket vinculado'}[state];
  return '<tr><td>'+esc(payment.paid_at)+'</td><td>'+esc(methods[payment.method]||payment.method)+
   (payment.kind==='refund'?' · Devolución':'')+(Number(payment.review_required)?' · Requiere revisión':'')+
+  (label?'<small class="reservation-holded" data-holded-status="'+esc(state)+'">Holded · '+esc(label)+'</small>':'')+
   '</td><td class="reservation-number">'+(payment.kind==='refund'?'−':'')+money(payment.amount_cents)+
   '</td><td>'+esc(payment.reference||'')+(payment.notes?'<small>'+esc(payment.notes)+'</small>':'')+'</td>'+
   (withReceipts?'<td>'+(payment.receipt_url?receiptButton(payment):'')+'</td>':'')+'</tr>';

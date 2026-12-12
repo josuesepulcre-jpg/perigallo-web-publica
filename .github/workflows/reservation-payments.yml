@@ -35,6 +35,8 @@ jobs:
       - name: Check syntax and financial UI projections
         run: |
           php -l api/src/ReservationOperations.php
+          php -l api/src/HoldedReservationReceipts.php
+          node tests/holded-fiscal-contract-check.mjs
           php -l api/src/Ticketing.php
           php -l api/index.php
           node --check assets/js/admin-reservations.js
@@ -44,3 +46,4 @@ jobs:
         run: |
           php -d disable_functions=mail tests/reservation-payments-test.php
           php -d disable_functions=mail tests/reservation-email-test.php
+          php -d disable_functions=mail tests/holded-reservation-receipts-test.php
