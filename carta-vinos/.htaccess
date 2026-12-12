@@ -1,0 +1,5 @@
+<IfModule mod_headers.c>
+  <Files "Carta_vinos_Perigallo.pdf">
+    Header always set X-Robots-Tag "noindex, follow"
+  </Files>
+</IfModule>
