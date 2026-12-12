@@ -152,7 +152,7 @@ final class HoldedReservationReceipts
             } elseif (empty($found['id']) || ($documentId && $found['id']!==$documentId)
                 || strtoupper((string)($found['currency']??''))!=='EUR'
                 || substr((string)$found['date'],0,10)!==$date
-                || self::remoteCents($found['total']??'')!==(int)$payment['amount_cents']) {
+                || HoldedFiscalPolicy::remoteCents($found['total']??'')!==(int)$payment['amount_cents']) {
                 $error='receipt_mismatch';
             } else {
                 $documentId=$found['id'];
@@ -275,12 +275,5 @@ final class HoldedReservationReceipts
             $filters['cursor']=$cursor;
         } while (true);
         return $found;
-    }
-
-    private static function remoteCents(mixed $value): int
-    {
-        $text=trim((string)$value);
-        if (str_contains($text,',')) $text=str_replace(['.',','],['','.'],$text);
-        return preg_match('/^\d+(?:\.\d{1,2})?$/D',$text) ? (int)round((float)$text*100) : -1;
     }
 }

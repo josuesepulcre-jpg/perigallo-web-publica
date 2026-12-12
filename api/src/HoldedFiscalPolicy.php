@@ -40,4 +40,11 @@ final class HoldedFiscalPolicy
     {
         return round($cents / 100, 2);
     }
+
+    public static function remoteCents(mixed $value): int
+    {
+        $text=trim((string)$value);
+        if (str_contains($text,',')) $text=str_replace(['.',','],['','.'],$text);
+        return preg_match('/^\d+(?:\.\d{1,2})?$/D',$text) ? (int)round((float)$text*100) : -1;
+    }
 }
