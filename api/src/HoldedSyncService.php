@@ -208,6 +208,10 @@ final class HoldedSyncService
                 if ($this->externalId($receipt) !== $documentId || ($receipt['draft'] ?? null) !== true) {
                     throw new HoldedException('No se pudo confirmar el borrador de tarjeta.', safeCode: 'holded_draft_unverified');
                 }
+                if (strtoupper((string) ($receipt['currency'] ?? '')) !== 'EUR'
+                    || HoldedFiscalPolicy::remoteCents($receipt['total'] ?? '') !== (int) $order['total_cents']) {
+                    throw new HoldedException('Revisar el total del borrador de tarjeta.', safeCode: 'holded_receipt_total_mismatch');
+                }
             }
             if ($documentType === 'invoice' && filter_var(env_value('HOLDED_AUTO_APPROVE', 'false'), FILTER_VALIDATE_BOOLEAN)) {
                 $this->client->approveInvoice($documentId);
@@ -418,7 +422,17 @@ final class HoldedSyncService
                 }
                 $line['taxes'] = [(string) env_value('HOLDED_DEFAULT_TAX_ID')];
             }
-            $payloadItems[] = $line;
+            // The checkout rounds VAT per ticket. Holded rounds per line, so split only
+            // when grouping identical tickets would change the amount already collected.
+            $units = $line['units'];
+            $lineTax = (int) round((int) $item['unit_base_cents'] * $units * $taxRate / 100);
+            if ($documentType === 'salesreceipt' && $order['payment_method'] === 'card'
+                && $units > 1 && $lineTax !== (int) $item['unit_tax_cents'] * $units) {
+                $line['units'] = 1;
+                for ($i = 0; $i < $units; $i++) $payloadItems[] = $line;
+            } else {
+                $payloadItems[] = $line;
+            }
 
             // Los gastos de gestión se cobran por separado y nunca se incluyen
             // silenciosamente en la base imponible de la entrada.

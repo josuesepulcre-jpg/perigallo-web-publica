@@ -104,6 +104,11 @@ antes de pagar. El pedido conserva ese desglose; al sincronizar, Holded recibe
 la base y el impuesto por separado, por lo que su total debe coincidir con el
 cobro de Redsys.
 
+En los tickets de tarjeta, si agrupar varias entradas cambia el IVA por
+redondeo, se envía una línea por entrada en el mismo borrador. El proceso
+comprueba el total devuelto por Holded en céntimos. Una diferencia se marca
+para revisión y se conserva la referencia del ticket.
+
 La integración utiliza un único impuesto de Holded. Si una entrada tiene un
 IVA distinto de `HOLDED_DEFAULT_TAX_RATE`, se detiene en revisión en lugar de
 emitir un documento con un impuesto incorrecto.

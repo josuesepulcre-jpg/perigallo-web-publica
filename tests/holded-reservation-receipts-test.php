@@ -21,9 +21,12 @@ namespace Perigallo\Ticketing {
         public function createSalesReceipt(array $payload): array
         {
             $this->writes[]=$payload;
-            $line=$payload['items'][0];
             $id='qa-'.bin2hex(random_bytes(6));
-            $total=round($line['price']*1.10,2)*$line['units'];
+            $total=0;
+            foreach ($payload['items'] as $line) {
+                $total+=round($line['price']*$line['units']*(empty($line['taxes'])?1:1.10),2);
+            }
+            if ($this->mode==='mismatch') $total-=0.01;
             if ($this->mode==='lost') throw new HoldedException('Lost',null,null,true,'holded_network');
             $this->documents[]=['id'=>$id,'date'=>$payload['date'],'description'=>$payload['description'],
                 'currency'=>'EUR','draft'=>$this->mode!=='approved','total'=>number_format($total,2,',','.')];
@@ -183,11 +186,24 @@ check($legacy->syncOrder((int)$oversize['order']['id']),'pending','no second ord
 check(count($fake->writes),$before+1,'only one high-value receipt');
 check(end($fake->documents)['total'],'480,00','full movement total');
 
-foreach ([['web','not_visible'],['manual_card','paged'],['manual_card','failed_lookup']] as [$channel,$mode]) {
+$examples=[
+    ['web','not_visible',4,10909,1091],
+    ['manual_card','paged',4,10909,1091],
+    ['manual_card','failed_lookup',4,10909,1091],
+    ['web','rounded',2,4545,455],
+    ['web','rounded',4,4545,455],
+    ['manual_card','rounded',10,4545,455],
+    ['web','rounded',6,10909,1091],
+    ['manual_card','mismatch',4,10909,1091],
+];
+foreach ($examples as [$channel,$mode,$units,$base,$tax]) {
     $sale=booking();
     $oid=(int)$sale['order']['id'];
+    $amount=($base+$tax)*$units;
+    $db->prepare('UPDATE ticket_order_items SET quantity=?,unit_base_cents=?,unit_tax_cents=?,unit_price_cents=?,total_cents=?
+        WHERE order_id=?')->execute([$units,$base,$tax,$base+$tax,$amount,$oid]);
     $db->prepare('UPDATE ticket_orders SET sales_channel=?,status="paid",payment_status="paid",paid_at=NOW(),
-        holded_excluded=0,holded_exclusion_reason=NULL WHERE id=?')->execute([$channel,$oid]);
+        holded_excluded=0,holded_exclusion_reason=NULL,total_cents=? WHERE id=?')->execute([$channel,$amount,$oid]);
     $db->prepare('INSERT INTO payment_attempts (order_id,redsys_order,environment,amount_cents,currency,
         signature_version,payment_method,status,created_at,updated_at)
         SELECT id,redsys_order,"production",total_cents,currency,"HMAC_SHA256_V1","card","accepted",NOW(),NOW()
@@ -195,6 +211,12 @@ foreach ([['web','not_visible'],['manual_card','paged'],['manual_card','failed_l
     $legacy->queuePaidProductionOrder($oid);
     $before=count($fake->writes);
     $fake->mode=$mode;
+    if ($mode==='mismatch') {
+        check($legacy->syncOrder($oid),'requires_review','review amount mismatch');
+        check(count($fake->writes),$before+1,'no extra ticket on mismatch');
+        check($db->query("SELECT holded_document_id FROM ticket_orders WHERE id=$oid")->fetchColumn(),end($fake->documents)['id'],'retain mismatched ticket ID');
+        continue;
+    }
     if ($mode==='failed_lookup') {
         check($legacy->syncOrder($oid),'requires_review','no retry after ambiguous document write');
         check(count($fake->writes),$before+1,'only one ambiguous write');
@@ -206,7 +228,9 @@ foreach ([['web','not_visible'],['manual_card','paged'],['manual_card','failed_l
     $fake->mode='paged';
     check($legacy->syncOrder($oid),'synced','high-value '.$channel.' receipt');
     check($legacy->syncOrder($oid),'synced','idempotent '.$channel);
-    check(count($fake->writes),$before+1,'one draft per high-value sale');
+    check(count($fake->writes),$before+1,'one draft per sale');
+    check(count($fake->writes[$before]['items']),$mode==='rounded'?$units:1,'split only when grouping affects VAT');
+    check(end($fake->documents)['total'],number_format($amount/100,2,',','.'),'matches gross charge');
     check($db->query("SELECT holded_document_type FROM ticket_orders WHERE id=$oid")->fetchColumn(),'salesreceipt','ticket not invoice');
 }
 echo "PASS Holded reservation receipts: manual, Redsys, card drafts above EUR 400, linked invoice, mixed callbacks, dry run, VAT, pagination, missing ID, verification, no aggregate, no refund or test documents\n";
