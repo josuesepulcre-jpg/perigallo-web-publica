@@ -7,8 +7,18 @@ final class HoldedFiscalPolicy
 {
     public function documentType(array $order): string
     {
+        // A retry must keep the original document type, especially for earlier invoices.
+        $previous = $order['holded_document_type'] ?? null;
+        if ((!empty($order['holded_document_id']) || !empty($order['holded_sync_attempts']))
+            && in_array($previous, ['invoice', 'salesreceipt'], true)) {
+            return $previous;
+        }
+        if (!empty($order['billing_requested'])) return 'invoice';
+        if (in_array($order['payment_method'] ?? null, ['card', 'card_online', 'card_present'], true)) {
+            return 'salesreceipt';
+        }
         $threshold = max(0, (int) (env_value('HOLDED_SIMPLIFIED_MAX_CENTS', '40000') ?? '40000'));
-        return !empty($order['billing_requested']) || (int) $order['total_cents'] > $threshold ? 'invoice' : 'salesreceipt';
+        return (int) $order['total_cents'] > $threshold ? 'invoice' : 'salesreceipt';
     }
 
     public function configurationIssues(string $documentType): array

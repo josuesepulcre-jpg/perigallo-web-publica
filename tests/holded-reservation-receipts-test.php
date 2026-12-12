@@ -13,6 +13,8 @@ namespace Perigallo\Ticketing {
         public function dryRun(): bool {return $this->dry;}
         public function salesReceipts(array $filters): array
         {
+            if ($this->mode==='failed_lookup') throw new HoldedException('Read error',null,null,true,'holded_network');
+            if ($this->mode==='not_visible') return ['items'=>[],'has_more'=>false];
             if ($this->mode==='paged' && !isset($filters['cursor'])) return ['items'=>[],'has_more'=>true,'cursor'=>'next'];
             return ['items'=>$this->documents,'has_more'=>false];
         }
@@ -21,18 +23,18 @@ namespace Perigallo\Ticketing {
             $this->writes[]=$payload;
             $line=$payload['items'][0];
             $id='qa-'.bin2hex(random_bytes(6));
-            $total=round($line['price']*1.10,2);
+            $total=round($line['price']*1.10,2)*$line['units'];
             if ($this->mode==='lost') throw new HoldedException('Lost',null,null,true,'holded_network');
             $this->documents[]=['id'=>$id,'date'=>$payload['date'],'description'=>$payload['description'],
                 'currency'=>'EUR','draft'=>$this->mode!=='approved','total'=>number_format($total,2,',','.')];
             if ($this->mode==='timeout') throw new HoldedException('Timeout',null,null,true,'holded_network');
-            return $this->mode==='no_id'?[]:['id'=>$id];
+            return in_array($this->mode,['no_id','failed_lookup'],true)?[]:['id'=>$id];
         }
     }
 }
 namespace {
 require dirname(__DIR__).'/api/src/bootstrap.php';
-use Perigallo\Ticketing\{Database,Ticketing,Redsys,Mailer,HoldedSyncService,HoldedClient,HoldedReservationReceipts};
+use Perigallo\Ticketing\{Database,Ticketing,Redsys,Mailer,HoldedSyncService,HoldedClient,HoldedReservationReceipts,HoldedFiscalPolicy};
 if (env_value('DB_DATABASE')!=='perigallo_reservation_qa'||env_value('DB_HOST')!=='127.0.0.1'||env_value('APP_ENV')!=='test') throw new RuntimeException('Isolated test DB required');
 $db=Database::pdo();
 foreach (['HOLDED_DEFAULT_TAX_ID'=>'iva','HOLDED_DEFAULT_TAX_RATE'=>'10','HOLDED_PAYMENT_METHOD_ID'=>'card',
@@ -111,27 +113,30 @@ $test=booking();
 $db->exec('UPDATE ticket_orders SET is_test=1,environment="sandbox" WHERE id='.(int)$test['order']['id']);
 $test=addCard($test);
 check(isset($test['payments'][0]['holded_receipt_status']),false,'exclude test');
-$oversize=addCard(booking(),'480');
-check($worker->sync((int)$oversize['payments'][0]['id']),'requires_review','existing invoice rule per payment');
-$online=booking();
-$id=(int)$online['order']['id'];
-$online=$t->adminReservationLink($id,['request_id'=>nonce(),'amount_euros'=>'180','expected_revision'=>$online['order']['reservation_revision']],'qa');
-$form=$t->startReservationLink($online['links'][0]['public_token']);
-$request=$gateway->decodeMerchantParameters($form['fields']['Ds_MerchantParameters']);
-$body=['DS_ORDER'=>$request['DS_MERCHANT_ORDER'],'DS_AMOUNT'=>'18000','DS_CURRENCY'=>'978','DS_MERCHANTCODE'=>'999008881',
-    'DS_TERMINAL'=>'001','DS_TRANSACTIONTYPE'=>'0','DS_RESPONSE'=>'0000','DS_AUTHORISATIONCODE'=>'local'];
-$encoded=$gateway->encodeMerchantParameters($body);
-$callback=['Ds_MerchantParameters'=>$encoded,'Ds_SignatureVersion'=>'HMAC_SHA256_V1','Ds_Signature'=>$gateway->sign($encoded,$body['DS_ORDER'])];
-$t->processRedsysNotification($callback);
-$t->processRedsysNotification($callback);
-$online=$t->adminReservationDetail($id);
-check(count($online['payments']),1,'repeated accepted callback');
-$movement=$online['payments'][0];
-check($movement['holded_receipt_status'],'pending','online queued');
-$db->exec('UPDATE payment_attempts SET environment="production" WHERE id='.(int)$movement['payment_attempt_id']);
-check($worker->sync((int)$movement['id']),'synced','online advance');
-check(count($fake->writes),3,'one ticket for repeated notification');
-check(round($fake->writes[2]['items'][0]['price']*110),18000.0,'exact 180 VAT included');
+function onlineAdvance(int $cents) {
+    global $t,$gateway,$db,$fake,$worker;
+    $before=count($fake->writes);
+    $online=booking();
+    $id=(int)$online['order']['id'];
+    $online=$t->adminReservationLink($id,['request_id'=>nonce(),'amount_euros'=>number_format($cents/100,2,'.',''),'expected_revision'=>$online['order']['reservation_revision']],'qa');
+    $form=$t->startReservationLink($online['links'][0]['public_token']);
+    $request=$gateway->decodeMerchantParameters($form['fields']['Ds_MerchantParameters']);
+    $body=['DS_ORDER'=>$request['DS_MERCHANT_ORDER'],'DS_AMOUNT'=>(string)$cents,'DS_CURRENCY'=>'978','DS_MERCHANTCODE'=>'999008881',
+        'DS_TERMINAL'=>'001','DS_TRANSACTIONTYPE'=>'0','DS_RESPONSE'=>'0000','DS_AUTHORISATIONCODE'=>'local'];
+    $encoded=$gateway->encodeMerchantParameters($body);
+    $callback=['Ds_MerchantParameters'=>$encoded,'Ds_SignatureVersion'=>'HMAC_SHA256_V1','Ds_Signature'=>$gateway->sign($encoded,$body['DS_ORDER'])];
+    $t->processRedsysNotification($callback);
+    $t->processRedsysNotification($callback);
+    $online=$t->adminReservationDetail($id);
+    check(count($online['payments']),1,'repeated accepted callback');
+    $movement=$online['payments'][0];
+    check($movement['holded_receipt_status'],'pending','online queued');
+    $db->exec('UPDATE payment_attempts SET environment="production" WHERE id='.(int)$movement['payment_attempt_id']);
+    check($worker->sync((int)$movement['id']),'synced','online advance');
+    check(count($fake->writes),$before+1,'one ticket for repeated notification');
+    check((int)round($fake->writes[$before]['items'][0]['price']*110),$cents,'exact amount VAT included');
+}
+onlineAdvance(18000);
 $fake->mode='lost';
 $lost=(int)addCard(booking())['payments'][0]['id'];
 check($worker->sync($lost),'verifying','network unknown');
@@ -154,5 +159,55 @@ putenv('HOLDED_AUTO_SEND_EMAIL=false');
 $summary=$legacy->due(1);
 check($summary['reservation_receipts']['synced'],1,'cron dispatch');
 check($t->adminReservationDetail((int)$scheduled['order']['id'])['payments'][0]['holded_receipt_status'],'synced','cron result');
-echo "PASS Holded reservation receipts: manual, Redsys, mixed callbacks, dry run, VAT, pagination, missing ID, verification, no aggregate, no refund or test documents\n";
+// Card drafts have no amount ceiling, even when a non-card threshold is configured.
+$policy=new HoldedFiscalPolicy();
+foreach ([39999,40000,40001,48000,625000] as $cents) {
+    foreach (['card','card_online','card_present'] as $method) {
+        $charge=['payment_method'=>$method,'total_cents'=>$cents];
+        check($policy->documentType($charge),'salesreceipt','card amount '.$cents);
+        check($policy->documentType($charge+['billing_requested'=>1]),'invoice','explicit invoice');
+    }
+}
+check($policy->documentType(['payment_method'=>'bizum','total_cents'=>40001]),'invoice','unchanged non-card policy');
+check($policy->documentType(['payment_method'=>'card','total_cents'=>48000,'holded_document_id'=>'already-linked',
+    'holded_document_type'=>'invoice']),'invoice','existing invoice must remain linked');
+check($policy->documentType(['payment_method'=>'card','total_cents'=>48000,'holded_sync_attempts'=>1,
+    'holded_document_type'=>'invoice']),'invoice','existing invoice attempt must not switch type');
+onlineAdvance(40001);
+$oversize=addCard(booking(),'480');
+$largeId=(int)$oversize['payments'][0]['id'];
+$before=count($fake->writes);
+check($worker->sync($largeId),'synced','full 480 EUR in person');
+check($worker->sync($largeId),'synced','full payment replay');
+check($legacy->syncOrder((int)$oversize['order']['id']),'pending','no second order document');
+check(count($fake->writes),$before+1,'only one high-value receipt');
+check(end($fake->documents)['total'],'480,00','full movement total');
+
+foreach ([['web','not_visible'],['manual_card','paged'],['manual_card','failed_lookup']] as [$channel,$mode]) {
+    $sale=booking();
+    $oid=(int)$sale['order']['id'];
+    $db->prepare('UPDATE ticket_orders SET sales_channel=?,status="paid",payment_status="paid",paid_at=NOW(),
+        holded_excluded=0,holded_exclusion_reason=NULL WHERE id=?')->execute([$channel,$oid]);
+    $db->prepare('INSERT INTO payment_attempts (order_id,redsys_order,environment,amount_cents,currency,
+        signature_version,payment_method,status,created_at,updated_at)
+        SELECT id,redsys_order,"production",total_cents,currency,"HMAC_SHA256_V1","card","accepted",NOW(),NOW()
+        FROM ticket_orders WHERE id=?')->execute([$oid]);
+    $legacy->queuePaidProductionOrder($oid);
+    $before=count($fake->writes);
+    $fake->mode=$mode;
+    if ($mode==='failed_lookup') {
+        check($legacy->syncOrder($oid),'requires_review','no retry after ambiguous document write');
+        check(count($fake->writes),$before+1,'only one ambiguous write');
+        continue;
+    }
+    if ($mode==='not_visible') {
+        check($legacy->syncOrder($oid),'errors','delay read until draft visible');
+    }
+    $fake->mode='paged';
+    check($legacy->syncOrder($oid),'synced','high-value '.$channel.' receipt');
+    check($legacy->syncOrder($oid),'synced','idempotent '.$channel);
+    check(count($fake->writes),$before+1,'one draft per high-value sale');
+    check($db->query("SELECT holded_document_type FROM ticket_orders WHERE id=$oid")->fetchColumn(),'salesreceipt','ticket not invoice');
+}
+echo "PASS Holded reservation receipts: manual, Redsys, card drafts above EUR 400, linked invoice, mixed callbacks, dry run, VAT, pagination, missing ID, verification, no aggregate, no refund or test documents\n";
 }

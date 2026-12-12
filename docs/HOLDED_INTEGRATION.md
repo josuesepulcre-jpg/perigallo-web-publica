@@ -85,12 +85,16 @@ la interfaz exige confirmar que no existe documento ni pago remoto.
 
 ## Regla documental
 
-Una solicitud de factura activa `invoice`. Sin solicitud, el límite por defecto
-para un recibo simplificado es 400,00 € IVA incluido; por encima se prepara una
-factura. Este umbral es `HOLDED_SIMPLIFIED_MAX_CENTS` y debe ser revisado por la
-asesoría. Los recibos simplificados no crean contacto fiscal salvo necesidad
-posterior; las facturas guardan un mapa local hash de NIF primero y correo
-después para evitar contactos duplicados.
+Las reservas con tarjeta presencial u online y las ventas de tarjeta por web
+o enlace generan un ticket en borrador sin límite de importe. El proceso
+comprueba la referencia y el estado de borrador en Holded. La forma de pago
+de una venta procede del intento aceptado, aunque se hayan creado otros
+enlaces. Un reintento conserva el tipo de documento ya utilizado.
+
+Si el comprador pide expresamente una factura, se mantiene el circuito de
+facturación nominal. Para otros medios de pago sigue vigente el umbral
+`HOLDED_SIMPLIFIED_MAX_CENTS`, de 400,00 € por defecto. Los tickets no crean
+un contacto fiscal. Las facturas reutilizan el contacto por NIF o correo.
 
 ## Desglose de precios e impuestos
 
@@ -135,7 +139,6 @@ Si no se confirma, revisar en Holded antes de intervenir.
 
 Las reservas con cobros por tarjeta se excluyen de la emisión por el total del
 pedido. El efectivo queda fuera. Las devoluciones, la mezcla con transferencias,
-los casos de factura nominal, importes que superan el límite por cobro y
-desgloses fiscales incompatibles requieren revisión. Los demás canales
-conservan su circuito previo. El estado de cada movimiento se consulta en
+las solicitudes de factura nominal en reservas y los desgloses fiscales
+incompatibles requieren revisión. El estado de cada movimiento se consulta en
 «Historial de pagos» y el acumulado de tarjeta en «Facturación».
