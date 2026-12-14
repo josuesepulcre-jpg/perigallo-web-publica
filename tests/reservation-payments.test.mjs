@@ -9,6 +9,9 @@ test('WhatsApp prepares payment and confirmation for phone-only reservations wit
  const data={order:{name:'Ana',phone:'600 000 000',event_title:'Navidad',redsys_order:'R-1',ticket_quantity:6,total_cents:31600,paid_cents:10000,outstanding_cents:21600,occupancy_status:'confirmed',economic_status:'partial',public_token:'secret'},items:[{event_starts_at:'2026-12-25 14:00:00',ticket_type_name:'Menú adultos',quantity:4},{ticket_type_name:'Menú infantil',quantity:2}]};
  const link={amount_cents:10000,expires_at:'2026-12-20 12:00:00',url:'https://perigallo.test/entradas/pago-reserva/?token=payment'};
  const text=ui.whatsAppMessage(data,link),url=new URL(ui.whatsAppUrl(data.order.phone,text));
+ const noLimit=ui.whatsAppMessage(data,{...link,expires_at:null});
+ assert.match(noLimit,/mismo enlace hasta completar el pago/);
+ assert.doesNotMatch(noLimit,/Válido hasta|null/);
  assert.equal(url.hostname,'web.whatsapp.com');assert.equal(url.searchParams.get('phone'),'34600000000');assert.equal(url.searchParams.get('text'),text);
  for(const part of ['confirmada','2026-12-25','316,00','216,00','4 × Menú adultos','2 × Menú infantil',link.url])assert.ok(text.includes(part),part);
  assert.doesNotMatch(text,/códigos QR|enviado/);data.order.economic_status='paid';assert.match(ui.whatsAppMessage(data),/entradas\/pedido\/\?token=secret/);

@@ -32,6 +32,7 @@ foreach (['accepted','denied','verified'] as $resolution) {
     $replacement=$queued['links'][0]['public_token'];
     check($queued['links'][0]['waiting_for_previous'],true,'replacement is conditional');
     check($t->reservationPublicLink($replacement)['status'],'processing','payment button hidden');
+    check($t->reservationPublicLink($replacement)['can_resume'],false,'no resume for a replacement');
     rejected(fn()=>$t->startReservationLink($replacement),'no parallel checkout');
     rejected(fn()=>qaPaymentLink($queued,'1'),'only one replacement may be waiting');
     foreach(['9998','9999','0909','8210'] as $code){
