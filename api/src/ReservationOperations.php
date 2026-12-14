@@ -193,7 +193,11 @@ trait ReservationOperations
     {
         $this->reservationRequireSchema();$o=$this->adminOrderById($id);if(($o['sales_channel']??'')!=='reservation')throw new RuntimeException('Reserva no encontrada.',404);
         $q=$this->pdo->prepare('SELECT i.*,e.starts_at AS event_starts_at FROM ticket_order_items i JOIN events e ON e.id=i.event_id WHERE i.order_id=? AND i.quantity>0 ORDER BY i.id');$q->execute([$id]);$items=$q->fetchAll();
-        $q=$this->pdo->prepare('SELECT l.*, (SELECT status FROM email_deliveries WHERE idempotency_key=CONCAT("reservation-link:",l.id)) AS email_status FROM ticket_reservation_links l WHERE order_id=? ORDER BY id DESC');$q->execute([$id]);$links=$q->fetchAll();foreach($links as &$l){$l['url']=app_base_url().'/entradas/pago-reserva/?token='.rawurlencode($l['public_token']);if($l['status']==='pending'&&strtotime($l['expires_at'])<=time())$l['status']='expired';}unset($l);
+        $q=$this->pdo->prepare('SELECT l.*, a.redsys_order AS attempt_reference,
+            (SELECT status FROM email_deliveries WHERE idempotency_key=CONCAT("reservation-link:",l.id)) AS email_status
+            FROM ticket_reservation_links l
+            LEFT JOIN payment_attempts a ON a.id=l.attempt_id AND a.order_id=l.order_id AND a.reservation_link_id=l.id
+            WHERE l.order_id=? ORDER BY l.id DESC');$q->execute([$id]);$links=$q->fetchAll();foreach($links as &$l){$l['url']=app_base_url().'/entradas/pago-reserva/?token='.rawurlencode($l['public_token']);if($l['status']==='pending'&&strtotime($l['expires_at'])<=time())$l['status']='expired';}unset($l);
         $q=$this->pdo->prepare('SELECT action,actor,context_json,created_at FROM ticket_admin_audit_logs WHERE entity_type="ticket_order" AND entity_id=? ORDER BY id DESC LIMIT 50');$q->execute([$id]);
         $payments=$this->reservationPayments($id);
         $receiptStates=HoldedReservationReceipts::states($this->pdo,$id);
@@ -538,7 +542,7 @@ trait ReservationOperations
             }
             $validityChange=$expiry!==$o['reservation_expires_at']||$orderStatus!==$o['order_status']||!$wasActive;
             if(($financialChange||$validityChange||$replacedPeople)&&$this->reservationHolds($id)>0){
-                throw new RuntimeException('Hay un pago online en curso. Espera su confirmación antes de modificar plazas, importe o vigencia.',409);
+                throw new RuntimeException('Hay un pago en curso. Espera la respuesta de Redsys o revisa la solicitud de pago al principio del formulario.',409);
             }
             if($financialChange||$replacedPeople){
                 $q=$this->pdo->prepare('SELECT t.id FROM tickets t JOIN ticket_order_items i ON i.id=t.order_item_id WHERE i.order_id=? AND t.entry_count>0 LIMIT 1 FOR UPDATE');

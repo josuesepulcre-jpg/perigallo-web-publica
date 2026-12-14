@@ -6,6 +6,7 @@ const source = readFileSync(new URL('../assets/js/admin-backoffice.js', import.m
 const ctx = vm.createContext({Intl, Date, URL, window: {location: {origin:'https://example.test', hostname:'example.test'}}, document:{addEventListener:()=>{},body:{getAttribute:()=> 'manual'}}});
 // Exercise the real closure functions without starting the browser UI or making API calls.
 vm.runInContext(source.replace('  initTicketShare();', `  globalThis.sales = {isFiscalOrder, billingOrderRow, isClosedOrder, isDoorPaymentPending, isExpiredReservation, isPendingReservation, isSoldOrder, canOpenPayment, salesOrderMatches, orderOrigin, orderNotes, orderContactUrl, orderActions, renderOrdersRows, reservationDateText, eventCard}; state.session = {role:'admin'}; return;\n  initTicketShare();`), ctx);
+vm.runInContext(readFileSync(new URL('../assets/js/admin-reservations.js', import.meta.url), 'utf8'), ctx);
 const s = ctx.sales;
 const pending = {id:1, name:'Cliente de prueba', status:'pending', payment_status:'pending', sales_channel:'manual_card', public_token:'test-token', phone:'+34 600 000 000', reservation_expires_at:'2099-12-25 14:00:00', cash_payment_notes:'[season-op:test-operation][request:abc] Mesa junto a la ventana', total_cents:13000, ticket_quantity:2};
 const paid = {...pending, status:'paid', payment_status:'paid'};
@@ -71,8 +72,6 @@ test('event overview shows reserved and remaining seats and occupancy includes r
 test('event card distinguishes ticket quota from physical capacity',()=>{const html=s.eventCard({id:4,title:'Hora Cero',capacity:100,ticket_capacity:80,available:74,sold:0,reserved:6},false);assert.match(html,/74 disponibles/);assert.match(html,/100 aforo · 80 cupo habilitado · 8% ocupado/);assert.doesNotMatch(html,/94 disponibles/);});
 
 test('el desglose de plazas cuenta solo las reservas y ventas comprometidas', () => {
- const script = readFileSync(new URL('../assets/js/admin-reservations.js', import.meta.url), 'utf8');
- vm.runInContext(script, ctx);
  const summary = orders => ctx.window.PerigalloReservations.summary(orders, s);
  const reservation = {is_reservation:true, occupancy_status:'confirmed', ticket_quantity:'3', child_quantity:'1'};
  const sale = {...paid, ticket_quantity:2, child_quantity:1};
@@ -92,4 +91,19 @@ test('facturación muestra solo la tarjeta en una reserva parcial y no ofrece re
  assert.match(row,/120,00/);
  assert.match(row,/Tickets de tarjeta/);
  assert.doesNotMatch(row,/480,00|data-billing-retry/);
+});
+
+test('la edición distingue las solicitudes activas del historial y respeta los permisos de cierre',()=>{
+ const ui=ctx.window.PerigalloReservations;
+ const link={id:7,amount_cents:'6500',status:'processing'};
+ assert.doesNotMatch(ui.cancelAction(link,false),/<button/);
+ assert.match(ui.cancelAction(link,true),/data-res-cancel-link="7"/);
+ assert.match(ui.cancelAction({...link,status:'pending'},false),/Cancelar solicitud de pago/);
+ for(const status of ['cancelled','expired','paid'])assert.equal(ui.cancelAction({...link,status},true),'');
+ const data={order:{outstanding_cents:19500},links:[link,{...link,status:'pending'},{...link,status:'paid'}]};
+ assert.equal(ui.availableForLink(data),6500);
+ data.links[0]={...link,status:'cancelled'};
+ data.links[1]={...link,status:'cancelled'};
+ data.order.outstanding_cents=13000;
+ assert.equal(ui.availableForLink(data),13000);
 });

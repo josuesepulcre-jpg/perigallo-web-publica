@@ -55,3 +55,17 @@
 .reservation-ledger .reservation-holded{color:var(--pg-gold-l,#d2c398)}
 .reservation-ledger .reservation-holded[data-holded-status=synced]{color:#98dec0}
 .reservation-ledger .reservation-holded:is([data-holded-status=requires_review],[data-holded-status=unlinked]){color:#efb39c}
+
+.reservation-edit-links:empty,.reservation-cancel-dialog [role=alert]:empty{display:none}
+.reservation-edit-links{display:grid;gap:12px}
+.reservation-edit-links .reservation-processing{display:flex;align-items:center;justify-content:space-between;gap:12px 24px;flex-wrap:wrap;background:rgba(182,161,111,.07)}
+.reservation-edit-links .reservation-processing>div{flex:1 1 340px}
+.reservation-edit-links strong{color:var(--pg-cream);font-weight:500;font-size:1rem}
+.reservation-edit-links small{display:block;margin-top:3px}
+.reservation-edit-links p{margin:6px 0 0}
+.reservation-cancel-dialog{width:min(580px,calc(100vw - 24px))}
+.reservation-cancel-dialog p,.reservation-cancel-dialog h2{margin:0}
+.reservation-cancel-dialog p{font-size:.94rem;line-height:1.55}
+.reservation-cancel-dialog .reservation-confirm{font-size:.88rem;line-height:1.5;text-transform:none;letter-spacing:normal;color:var(--pg-cream)}
+.reservation-cancel-dialog .reservation-confirm input{flex:0 0 20px;height:20px}
+.reservation-dialog [data-res-cancel-link],.reservation-cancel-dialog .ticket-btn{white-space:normal;line-height:1.4;padding:12px 16px}
