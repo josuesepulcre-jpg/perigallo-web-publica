@@ -27,6 +27,7 @@ verify($r['reservation_email']['status']==='sent','automatic send');
 verify(count($GLOBALS['reservation_test_messages'])===1,'one message');
 $m=$GLOBALS['reservation_test_messages'][0];
 foreach(['520,00 €','120,00 €','400,00 €','Importe de este enlace: 200,00 €','25/12/2026 14:00','Finca La Llaguna','Cena &amp; local','Realizar este pago','/brand/perigallo-lockup-white.png'] as $text)verify(str_contains($m['body'],$text),'missing '.$text);
+verify(str_contains($m['body'],'mismo enlace hasta completar el pago')&&!str_contains($m['body'],'Enlace válido hasta'),'no automatic deadline');
 verify($m['to']==='qa@example.invalid','saved recipient');
 $t->adminReservationLink($order,$body,'qa');$t->adminEmailReservationLink($order,$link,'qa');
 verify(count($GLOBALS['reservation_test_messages'])===1,'retries do not resend accepted email');

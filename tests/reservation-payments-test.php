@@ -14,12 +14,18 @@ function pay(array $r,string $amount,string $method='cash'):array{global $t;retu
 function callback(array $form,string $response='0000',?int $overrideAmount=null,bool $badSignature=false,array $overrides=[]):array{global $t;$gateway=new Redsys();$request=$gateway->decodeMerchantParameters($form['fields']['Ds_MerchantParameters']);$data=['DS_ORDER'=>$request['DS_MERCHANT_ORDER'],'DS_AMOUNT'=>(string)($overrideAmount??(int)$request['DS_MERCHANT_AMOUNT']),'DS_CURRENCY'=>'978','DS_MERCHANTCODE'=>'999008881','DS_TERMINAL'=>'001','DS_TRANSACTIONTYPE'=>'0','DS_RESPONSE'=>$response,'DS_AUTHORISATIONCODE'=>'QA-LOCAL'];$data=array_replace($data,$overrides);$encoded=$gateway->encodeMerchantParameters($data);return $t->processRedsysNotification(['Ds_MerchantParameters'=>$encoded,'Ds_SignatureVersion'=>'HMAC_SHA256_V1','Ds_Signature'=>$badSignature?'invalid':$gateway->sign($encoded,$data['DS_ORDER'])]);}
 function qaPaymentLink(array $r,string $amount):array{global $t;return $t->adminReservationLink((int)$r['order']['id'],['request_id'=>keyForTest(),'expected_revision'=>$r['order']['reservation_revision'],'amount_euros'=>$amount],'qa');}
 function activeTickets(int $id):int{global $p;return (int)$p->query('SELECT COUNT(*) FROM tickets t JOIN ticket_order_items i ON i.id=t.order_item_id WHERE i.order_id='.$id.' AND t.status="issued"')->fetchColumn();}
+if(($argv[1]??'')==='retry-race'){
+    echo json_encode($t->startReservationLink($argv[2]),JSON_THROW_ON_ERROR);
+    exit(0);
+}
 if(($argv[1]??'')==='pay-race'){$body=json_decode(base64_decode($argv[2]),true);try{$t->adminReservationPayment((int)$body['order_id'],$body,'race');echo 'paid';}catch(RuntimeException $e){echo 'conflict';}exit(0);}
 if(($argv[1]??'')==='race'){$body=json_decode(base64_decode($argv[2]),true);try{$t->adminCreateReservation($body,'race',true);echo 'reserved';}catch(RuntimeException $e){echo 'full';}exit(0);}
 
 // Safe/idempotent schema; all prior migrations run only against this isolated DB.
 if(!$p->query("SHOW TABLES LIKE 'events'")->fetchColumn())foreach(glob(dirname(__DIR__).'/database/migrations/*.sql') as $file)$p->exec(file_get_contents($file));
-$p->exec(file_get_contents(dirname(__DIR__).'/database/migrations/032_reservation_payments.sql'));
+if(!$p->query("SHOW TABLES LIKE 'ticket_reservation_links'")->fetchColumn())
+    $p->exec(file_get_contents(dirname(__DIR__).'/database/migrations/032_reservation_payments.sql'));
+$p->exec(file_get_contents(dirname(__DIR__).'/database/migrations/034_reservation_link_retries.sql'));
 $p->exec(file_get_contents(dirname(__DIR__).'/database/migrations/033_holded_reservation_receipts.sql'));
 $body=fixture();$r=$t->adminCreateReservation($body,'qa',true);$id=(int)$r['order']['id'];check($r['order']['total_cents'],52000,'520 EUR total');check($r['order']['paid_cents'],0,'unpaid');check($r['order']['occupancy_status'],'confirmed','independent occupancy');check(activeTickets($id),0,'no active QR before payment');$e=$t->adminGetEvent($body['event_id']);check((int)$e['reserved'],8,'reserved seats, not sold');check((int)$e['sold'],0,'no sale before money');
 check((int)$t->adminCreateReservation($body,'qa',true)['order']['id'],$id,'creation idempotency');$changed=$body;$changed['quantity']=9;rejected(fn()=>$t->adminCreateReservation($changed,'qa',true),'changed request key');
@@ -194,3 +200,77 @@ $t->adminCancelReservation($demoId,['expected_revision'=>$demo['order']['reserva
 check($t->reservationPublicReceipt($token)['occupancy_status'],'cancelled','historical receipt shows cancellation');
 check(isset($late['payments'][1]['receipt_url']),false,'no receipt for online payment under review');
 echo "PASS signed manual receipt, isolated public fields, replay, current balance, refunds and holder changes\n";
+
+// Reopening a checkout, explicit retries and out-of-order signed notifications.
+$retryBody=fixture();
+$retryBody['email']='';
+$retryBody['quantity']=1;
+$retry=qaPaymentLink($t->adminCreateReservation($retryBody,'qa',true),'65');
+$retryId=(int)$retry['order']['id'];
+$retryLink=$retry['links'][0];
+$urlToken=$retryLink['public_token'];
+check($retryLink['expires_at'],null,'no automatic seven-day limit');
+$firstForm=$t->startReservationLink($urlToken);
+check($t->reservationPublicLink($urlToken)['can_resume'],true,'can resume a checkout');
+foreach(['9998','9999','8210','8220','0909','9051',''] as $uncertain){
+    check(callback($firstForm,$uncertain)['pending'],true,'unresolved '.$uncertain);
+    check($t->startReservationLink($urlToken),$firstForm,'no rollover while unresolved');
+}
+callback($firstForm,'0190',null,false,['DS_PERMITEREINTENTO'=>'S']);
+check($t->startReservationLink($urlToken),$firstForm,'retry still offered at gateway');
+callback($firstForm,'9915');
+check($t->reservationPublicLink($urlToken)['retry'],true,'cardholder cancelled checkout only');
+rejected(fn()=>qaPaymentLink($t->adminReservationDetail($retryId),'1'),'retry keeps allocation');
+$parallel=[];
+for($i=0;$i<2;$i++){
+    $proc=proc_open([PHP_BINARY,__FILE__,'retry-race',$urlToken],[1=>['pipe','w'],2=>['pipe','w']],$pipes);
+    $parallel[]=[$proc,$pipes];
+}
+$forms=[];
+foreach($parallel as [$proc,$pipes]){
+    $forms[]=json_decode(stream_get_contents($pipes[1]),true,512,JSON_THROW_ON_ERROR);
+    $errors=stream_get_contents($pipes[2]);
+    fclose($pipes[1]);fclose($pipes[2]);
+    if(proc_close($proc)!==0)throw new RuntimeException($errors);
+}
+check($forms[0],$forms[1],'two tabs use one fresh reference');
+check($forms[0]!==$firstForm,true,'fresh bank order after cancellation');
+callback($firstForm,'9915');
+check($t->startReservationLink($urlToken),$forms[0],'delayed cancellation cannot close retry');
+callback($forms[0],'0184');
+$thirdForm=$t->startReservationLink($urlToken);
+check($thirdForm!==$forms[0],true,'new card after failed authentication');
+callback($thirdForm);
+callback($thirdForm);
+callback($forms[0],'0190');
+check($t->reservationPublicLink($urlToken)['status'],'paid','same URL confirms payment');
+rejected(fn()=>$t->startReservationLink($urlToken),'cannot reuse paid link');
+check(count($t->adminReservationDetail($retryId)['payments']),1,'single receipt');
+check((int)$p->query('SELECT COUNT(*) FROM payment_attempts WHERE order_id='.$retryId)->fetchColumn(),3,'all attempts retained');
+check(activeTickets($retryId),1,'single QR');
+
+$retryBody['request_id']=keyForTest();
+$r=qaPaymentLink($t->adminCreateReservation($retryBody,'qa',true),'65');
+$token=$r['links'][0]['public_token'];
+$first=$t->startReservationLink($token);
+callback($first,'0190');
+$second=$t->startReservationLink($token);
+callback($first);
+rejected(fn()=>$t->startReservationLink($token),'contradictory approval disables current link');
+check($t->adminReservationDetail((int)$r['order']['id'])['processing_cents'],6500,'later attempt still tracked');
+callback($second,'0190');
+check($t->reservationPublicLink($token)['status'],'paid','earlier approval preserved');
+check($t->adminReservationDetail((int)$r['order']['id'])['order']['review_cents'],6500,'unexpected approval flagged');
+
+$retryBody['request_id']=keyForTest();
+$r=$t->adminCreateReservation($retryBody,'qa',true);
+$deadline=date('Y-m-d H:i:s',time()+7200);
+$r=$t->adminReservationLink((int)$r['order']['id'],['request_id'=>keyForTest(),'expected_revision'=>$r['order']['reservation_revision'],'amount_euros'=>'65','expires_at'=>$deadline],'qa');
+check($r['links'][0]['expires_at'],$deadline,'operator deadline respected');
+$token=$r['links'][0]['public_token'];
+$first=$t->startReservationLink($token);
+$p->prepare('UPDATE ticket_reservation_links SET expires_at=DATE_SUB(NOW(),INTERVAL 1 DAY) WHERE id=?')->execute([$r['links'][0]['id']]);
+rejected(fn()=>$t->startReservationLink($token),'expired checkout cannot restart');
+callback($first);
+check($t->reservationPublicLink($token)['status'],'paid','signed approval after deadline still counts');
+echo "PASS same-link retries, parallel starts, gateway ambiguity, expiration and delayed approvals\n";

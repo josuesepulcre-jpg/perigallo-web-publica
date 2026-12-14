@@ -18,7 +18,7 @@ final class ReservationEmail
             ."\nPagado hasta ahora (neto de devoluciones): ".$money($finance['paid_cents'])
             ."\nPendiente de pagar: ".$money($finance['outstanding_cents'])
             ."\n\nImporte de este enlace: ".$money($link['amount_cents'])
-            ."\nEnlace válido hasta: ".$date($link['expires_at'])
+            .(!empty($link['expires_at'])?"\nEnlace válido hasta: ".$date($link['expires_at']):"\nPuedes volver al mismo enlace hasta completar el pago.")
             .(!empty($order['reservation_expires_at'])?"\nReserva vigente hasta: ".$date($order['reservation_expires_at']):'')
             ."\n\nPuedes realizar este pago aquí:\n".$url
             ."\n\nEl saldo refleja los movimientos registrados al enviar este correo. Este mensaje no acredita el pago ni sustituye las entradas con QR.\n\nGracias por celebrar con Perigallo.";

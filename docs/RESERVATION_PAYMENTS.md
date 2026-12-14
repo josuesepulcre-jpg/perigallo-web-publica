@@ -10,6 +10,12 @@ Registrar pago manual admite efectivo, tarjeta presencial, transferencia y otros
 
 Cada enlace permite solicitar parte o todo el saldo y se puede copiar para enviarlo manualmente. La página nueva `/entradas/pago-reserva/` prepara el mismo formulario firmado de Redsys existente. Abrirla o volver de la pasarela no registra dinero. El callback compartido verifica firma, versión, comercio, moneda, terminal, operación, entorno y el importe de ese intento antes de añadir el pago. Los datos de tarjetas no se guardan en el registro de la nueva notificación.
 
+Las solicitudes nuevas sin fecha límite se pueden abrir hasta que se pague el importe solicitado. Si se fija un vencimiento o la propia reserva tiene fecha límite, se aplica la primera de las dos fechas. La caducidad impide iniciar o retomar un pago, pero las confirmaciones bancarias de intentos anteriores se siguen procesando.
+
+Al volver de la pasarela o restaurar la página, el cliente puede retomar el mismo pedido de Redsys. No se envían formularios automáticamente. Si ya consta una autorización en el banco debe esperar y evitar repetir el pago. El TPV debe admitir la reutilización del pedido sin autorizarlo dos veces. Si devuelve SIS0051, revisar la configuración de repetición de pedidos del comercio y el estado del intento en el portal de Redsys. Un error técnico o la ausencia de respuesta nunca desbloquean un segundo pedido.
+
+Una denegación definitiva firmada o una cancelación del titular devuelve el enlace a pendiente. El siguiente clic crea una referencia nueva y conserva la anterior para conciliación. Si Redsys ofrece su propio reintento, se mantiene la referencia actual. Las solicitudes de sustitución de un enlace retirado esperan la resolución del intento anterior sin mostrar el botón de pago.
+
 Los enlaces pendientes reservan parte de la deuda para evitar solicitudes solapadas; al cambiar el saldo manualmente o editar la reserva se cancelan los pendientes sin iniciar. Un intento ya iniciado retiene su importe y las plazas hasta conocer el resultado. Si se abandona la pasarela, la cuenta propietaria puede cerrar el intento únicamente tras comprobar en Redsys que no hubo cargo, con confirmación y motivo auditados. Una confirmación bancaria tardía inesperada siempre se conserva como dinero recibido y se señala para revisión; no se borra ni se convierte silenciosamente en otro cobro.
 
 ## Coherencia e integración
@@ -24,7 +30,7 @@ Los enlaces pendientes reservan parte de la deuda para evitar solicitudes solapa
 
 ## Esquema y endpoints
 
-Migración aditiva e idempotente: `database/migrations/032_reservation_payments.sql`. Añade revisión y referencia idempotente en pedidos, tablas `ticket_reservation_payments` y `ticket_reservation_links` y el vínculo nullable de intentos. Conserva todos los pedidos, estados y referencias existentes. Aplicar solo esta migración en producción, con el procedimiento habitual de respaldo y revisión del despliegue; no ejecutar las migraciones históricas de configuración.
+Migración aditiva e idempotente: `database/migrations/032_reservation_payments.sql`. Añade revisión y referencia idempotente en pedidos, tablas `ticket_reservation_payments` y `ticket_reservation_links` y el vínculo nullable de intentos. Conserva todos los pedidos, estados y referencias existentes. Para actualizar desde 033, respaldar los datos y aplicar únicamente `034_reservation_link_retries.sql` antes de activar esta versión. Cambia la restricción de un intento por enlace a un solo intento abierto por enlace y admite vencimientos nulos. Conserva la unicidad de la referencia de Redsys y del cobro de cada intento. No modifica las fechas ya guardadas. No volver a aplicar 032 sobre instalaciones con reintentos históricos.
 
 - `GET /api/admin/reservations/meta`: catálogo existente y permiso de precios.
 - `POST /api/admin/reservations`: creación sin pago.
