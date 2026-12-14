@@ -33,3 +33,16 @@ test('el mensaje de justificante identifica solo el abono seleccionado y conserv
  assert.equal(mobile.pathname,'/32400000000');
  assert.equal(mobile.searchParams.get('text'),text);
 });
+
+test('el recordatorio manual usa el importe del enlace y confirma el envío por separado',()=>{
+ const o={first_name:'Ana',event_title:'Navidad',redsys_order:'R-3',outstanding_cents:50000,reminder_link_ids:[8]};
+ const l={amount_cents:10000,url:'https://perigallo.test/entradas/pago-reserva/?token=demo',status:'pending',reminder_channel:'whatsapp',reminder_at:'20/12/2026 10:00',reminder_ready:true};
+ const message=ui.reminderMessage(o,l);
+ assert.match(message,/100,00/);assert.doesNotMatch(message,/500,00/);
+ assert.ok(message.includes(l.url)&&message.includes('no repitas el pago'));
+ assert.match(ui.actions(o),/Recordatorio de WhatsApp listo/);
+ assert.match(ui.reminderLabel(l),/listo para enviar/);
+ assert.match(ui.reminderLabel({...l,reminder_done_utc:'2026-12-20 09:00:00'}),/marcado como enviado/);
+ assert.match(ui.reminderLabel({...l,status:'processing'}),/en pausa/);
+ assert.equal(ui.reminderLabel({...l,status:'paid'}),'');
+});

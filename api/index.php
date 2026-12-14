@@ -59,6 +59,10 @@ try {
         else json_response(['ok'=>false,'error'=>'Método no permitido.'],405);
         return;
     }
+    if ($method==='POST' && preg_match('#^/admin/reservations/([0-9]+)/links/([0-9]+)/reminder-sent$#',$path,$m)) {
+        AdminAuth::requireCsrf();
+        json_response(['ok'=>true]+$ticketing()->adminConfirmReservationReminder((int)$m[1],(int)$m[2],read_json_body(),AdminAuth::operatorName()));return;
+    }
     if ($method==='POST' && preg_match('#^/admin/reservations/([0-9]+)/links/([0-9]+)/email$#',$path,$m)) {
         AdminAuth::requireCsrf();
         json_response(['ok'=>true]+$ticketing()->adminEmailReservationLink((int)$m[1],(int)$m[2],AdminAuth::operatorName()));return;
