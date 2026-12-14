@@ -26,6 +26,7 @@ if(!$p->query("SHOW TABLES LIKE 'events'")->fetchColumn())foreach(glob(dirname(_
 if(!$p->query("SHOW TABLES LIKE 'ticket_reservation_links'")->fetchColumn())
     $p->exec(file_get_contents(dirname(__DIR__).'/database/migrations/032_reservation_payments.sql'));
 $p->exec(file_get_contents(dirname(__DIR__).'/database/migrations/034_reservation_link_retries.sql'));
+$p->exec(file_get_contents(dirname(__DIR__).'/database/migrations/035_reservation_reminders.sql'));
 $p->exec(file_get_contents(dirname(__DIR__).'/database/migrations/033_holded_reservation_receipts.sql'));
 $body=fixture();$r=$t->adminCreateReservation($body,'qa',true);$id=(int)$r['order']['id'];check($r['order']['total_cents'],52000,'520 EUR total');check($r['order']['paid_cents'],0,'unpaid');check($r['order']['occupancy_status'],'confirmed','independent occupancy');check(activeTickets($id),0,'no active QR before payment');$e=$t->adminGetEvent($body['event_id']);check((int)$e['reserved'],8,'reserved seats, not sold');check((int)$e['sold'],0,'no sale before money');
 check((int)$t->adminCreateReservation($body,'qa',true)['order']['id'],$id,'creation idempotency');$changed=$body;$changed['quantity']=9;rejected(fn()=>$t->adminCreateReservation($changed,'qa',true),'changed request key');

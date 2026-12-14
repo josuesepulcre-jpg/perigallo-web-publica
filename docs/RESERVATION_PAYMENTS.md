@@ -18,6 +18,12 @@ Una denegación definitiva firmada o una cancelación del titular devuelve el en
 
 Los enlaces pendientes reservan parte de la deuda para evitar solicitudes solapadas; al cambiar el saldo manualmente o editar la reserva se cancelan los pendientes sin iniciar. Un intento ya iniciado retiene su importe y las plazas hasta conocer el resultado. Si se abandona la pasarela, la cuenta propietaria puede cerrar el intento únicamente tras comprobar en Redsys que no hubo cargo, con confirmación y motivo auditados. Una confirmación bancaria tardía inesperada siempre se conserva como dinero recibido y se señala para revisión; no se borra ni se convierte silenciosamente en otro cobro.
 
+## Recordatorio de pago
+
+Aplicar la migración 035 después de la 034. Las solicitudes anteriores quedan sin programar. Al generar un enlace se puede desmarcar el aviso. Si la reserva tiene correo y se envía la solicitud por ese medio, las 72 horas cuentan desde la aceptación del mensaje por el servidor de correo. Si se desactiva el envío inicial tampoco se envía el recordatorio. Cuando falta el correo, el panel prepara el aviso de WhatsApp a las 72 horas de crear el enlace. El personal confirma el envío en WhatsApp y después pulsa «Marcar como enviado» en la ficha. Abrir la previsualización no registra un envío.
+
+El proceso habitual de entrega comprueba los avisos vencidos cada minuto en producción. La fecha interna se guarda en UTC y el panel muestra la hora de Madrid. Cada aviso utiliza la misma URL, el importe solicitado y, para el correo, la misma dirección de la solicitud original. Las operaciones sin resolver pausan el aviso. Se excluyen reservas pagadas, no vigentes, con cobros en revisión, enlaces inactivos y eventos ya iniciados. Si no consta el resultado del envío, revisar el historial antes de contactar al cliente. La clave única del envío impide que otra ejecución lo repita.
+
 ## Coherencia e integración
 
 - Importes enteros en céntimos, transacciones InnoDB, bloqueo del evento para aforo y bloqueo de reserva para saldos.

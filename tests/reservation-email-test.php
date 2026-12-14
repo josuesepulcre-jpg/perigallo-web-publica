@@ -85,4 +85,77 @@ $GLOBALS['reservation_test_mail_success']=true;notifyReceipt();verify(count($GLO
 notifyReceipt();notifyReceipt('0190');verify(count($GLOBALS['reservation_test_messages'])===$count+2,'accepted callbacks deduplicated and late denial sends nothing');
 verify($t->adminReservationDetail($receiptOrder)['order']['email_delivery_status']===null,'receipt not treated as QR delivery');
 echo "PASS automatic reservation email, balance, date, partial link, escaped HTML, deduplication, failure/retry, pending and missing email\n";
+// Reminder tests use a synthetic mail transport and UTC timestamps, without sleeping.
+$p->prepare('UPDATE events SET starts_at=DATE_ADD(NOW(),INTERVAL 10 DAY) WHERE id=?')->execute([$id]);
+$worker=new Perigallo\Ticketing\ReservationReminders($p);
+$make=function(string $email='qa@example.invalid',array $flags=[])use($id,$type,$t){
+    $r=$t->adminCreateReservation(['request_id'=>keyId(),'event_id'=>$id,'ticket_type_id'=>$type['id'],'first_name'=>'Ana','last_name'=>'Ejemplo','phone'=>'600000000','email'=>$email,'quantity'=>1],'qa',true);
+    return $t->adminReservationLink((int)$r['order']['id'],$flags+['request_id'=>keyId(),'expected_revision'=>$r['order']['reservation_revision'],'amount_euros'=>'40'],'qa');
+};
+$due=function($r)use($p){
+    $p->prepare('UPDATE ticket_reservation_links SET reminder_due_utc=UTC_TIMESTAMP() WHERE id=?')->execute([$r['links'][0]['id']]);
+};
+$run=fn()=>$worker->processDue(new Mailer(),20);
+$r=$make();
+$l=$r['links'][0];
+$delay=strtotime($l['reminder_due_utc'].' UTC')-time();
+verify($delay<=259200&&$delay>=259190,'exactly 72h from email acceptance');
+verify($run()['sent']===0,'no early reminders');
+$due($r);
+$before=count($GLOBALS['reservation_test_messages']);
+verify($run()['sent']===1&&$run()['sent']===0,'send once only');
+verify(count($GLOBALS['reservation_test_messages'])===$before+1,'one additional envelope');
+$reminder=$GLOBALS['reservation_test_messages'][$before];
+foreach(['Ana','40,00 €',$l['url'],'no repitas el pago','Realizar este pago'] as $piece)verify(str_contains($reminder['body'],$piece),'reminder includes '.$piece);
+verify($t->adminReservationDetail((int)$r['order']['id'])['links'][0]['reminder_status']==='sent','visible in admin');
+$manual=$make('');
+$mid=(int)$manual['order']['id'];
+$lid=(int)$manual['links'][0]['id'];
+verify(!$manual['links'][0]['reminder_ready'],'manual not due');
+$due($manual);
+$manual=$t->adminReservationDetail($mid);
+verify($manual['links'][0]['reminder_ready']&&$manual['order']['reminder_link_ids']===[$lid],'manual fallback is visible');
+verify($run()['sent']===0,'manual does not email');
+$expected=['expected_revision'=>$manual['order']['reservation_revision']];
+$manual=$t->adminConfirmReservationReminder($mid,$lid,$expected,'qa');
+verify(!$manual['links'][0]['reminder_ready']&&$manual['order']['reminder_link_ids']===[],'manual confirmed');
+try{$t->adminConfirmReservationReminder($mid,$lid,$expected,'qa');throw new RuntimeException('manual duplicate');}catch(RuntimeException $e){verify($e->getCode()===409,'manual duplicate prevented');}
+verify($make('qa@example.invalid',['send_email'=>false])['links'][0]['reminder_channel']===null,'respect initial email opt-out');
+verify($make('', ['send_reminder'=>false])['links'][0]['reminder_channel']===null,'explicit opt-out');
+$GLOBALS['reservation_test_mail_success']=false;
+$failed=$make();
+verify($failed['links'][0]['reminder_due_utc']===null,'initial email failed');
+$GLOBALS['reservation_test_mail_success']=true;
+$failed=$t->adminEmailReservationLink((int)$failed['order']['id'],(int)$failed['links'][0]['id'],'qa');
+verify($failed['links'][0]['reminder_due_utc']!==null,'time starts on successful retry');
+$due($failed);
+$GLOBALS['reservation_test_mail_success']=false;
+verify($run()['failed']===1&&$run()['failed']===0,'no loop if delivery fails');
+$GLOBALS['reservation_test_mail_success']=true;
+foreach(['paid','withdrawn','processing','expired','cancelled','changed','deadline','past','test'] as $scenario){
+    $r=$make();
+    $oid=(int)$r['order']['id'];$l=$r['links'][0];
+    $due($r);
+    $expected=['expected_revision'=>$r['order']['reservation_revision']];
+    if($scenario==='paid')$t->adminReservationPayment($oid,$expected+['request_id'=>keyId(),'amount_euros'=>'65','method'=>'cash'],'qa');
+    if($scenario==='processing')$t->startReservationLink($l['public_token']);
+    if($scenario==='withdrawn'){
+        $t->startReservationLink($l['public_token']);
+        $r=$t->adminCancelReservationLink($oid,(int)$l['id'],$expected+['withdraw_only'=>true],'owner',true);
+        $r=$t->adminReservationLink($oid,['expected_revision'=>$r['order']['reservation_revision'],'request_id'=>keyId(),'amount_euros'=>'65'],'qa');
+        $due($r);
+    }
+    if($scenario==='expired')$p->prepare('UPDATE ticket_reservation_links SET expires_at=NOW() WHERE id=?')->execute([$l['id']]);
+    if($scenario==='cancelled')$t->adminCancelReservationLink($oid,(int)$l['id'],$expected,'qa');
+    if($scenario==='changed')$p->prepare('UPDATE ticket_orders SET email="other@example.invalid" WHERE id=?')->execute([$oid]);
+    if($scenario==='deadline')$p->prepare('UPDATE ticket_orders SET reservation_expires_at=NOW() WHERE id=?')->execute([$oid]);
+    if($scenario==='past')$p->prepare('UPDATE events SET starts_at=NOW() WHERE id=?')->execute([$id]);
+    if($scenario==='test')$p->prepare('UPDATE ticket_orders SET is_test=1 WHERE id=?')->execute([$oid]);
+    verify($run()['sent']===0,'suppressed '.$scenario);
+    if($scenario==='past'){
+        $t->adminCancelReservationLink($oid,(int)$l['id'],$expected,'qa');
+        $p->prepare('UPDATE events SET starts_at=DATE_ADD(NOW(),INTERVAL 10 DAY) WHERE id=?')->execute([$id]);
+    }
+}
+echo "PASS reminder at 72h, original link and recipient, opt-out, manual follow-up, no duplicate, holds or closed orders\n";
 }

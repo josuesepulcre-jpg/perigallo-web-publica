@@ -82,9 +82,11 @@ trait ReservationOperations
         $q=$this->pdo->prepare('SELECT id,reservation_revision,holded_exclusion_reason FROM ticket_orders WHERE id IN ('.implode(',',array_fill(0,count($ids),'?')).')');
         $q->execute($ids);
         $details=array_column($q->fetchAll(),null,'id');
+        $manualDue=(new ReservationReminders($this->pdo))->manualDue($ids);
         foreach($orders as &$o){
             if(($o['sales_channel']??'')!=='reservation')continue;
             $o['reservation_revision']=$details[$o['id']]['reservation_revision']??0;
+            $o['reminder_link_ids']=$manualDue[$o['id']]??[];
             $o['holded_by_receipt']=($details[$o['id']]['holded_exclusion_reason']??'')==='reservation_card_receipts';
             $o+=$this->reservationFinance($o,$by[$o['id']]??[]);
         }
@@ -204,7 +206,8 @@ trait ReservationOperations
         $this->reservationRequireSchema();$o=$this->adminOrderById($id);if(($o['sales_channel']??'')!=='reservation')throw new RuntimeException('Reserva no encontrada.',404);
         $q=$this->pdo->prepare('SELECT i.*,e.starts_at AS event_starts_at FROM ticket_order_items i JOIN events e ON e.id=i.event_id WHERE i.order_id=? AND i.quantity>0 ORDER BY i.id');$q->execute([$id]);$items=$q->fetchAll();
         $q=$this->pdo->prepare('SELECT l.*, a.redsys_order AS attempt_reference,
-            (SELECT status FROM email_deliveries WHERE idempotency_key=CONCAT("reservation-link:",l.id)) AS email_status
+            (SELECT status FROM email_deliveries WHERE idempotency_key=CONCAT("reservation-link:",l.id)) AS email_status,
+            (SELECT status FROM email_deliveries WHERE idempotency_key=CONCAT("reservation-reminder:",l.id)) AS reminder_status
             FROM ticket_reservation_links l
             LEFT JOIN payment_attempts a ON a.id=l.attempt_id AND a.order_id=l.order_id AND a.reservation_link_id=l.id
             WHERE l.order_id=? ORDER BY l.id DESC');
@@ -212,6 +215,8 @@ trait ReservationOperations
         $links=$q->fetchAll();
         $withdrawn=$this->reservationWithdrawnCents($id);
         foreach($links as &$l){
+            $l['reminder_ready']=in_array((int)$l['id'],$o['reminder_link_ids'],true);
+            $l['reminder_at']=$l['reminder_due_utc']?date('d/m/Y H:i',strtotime($l['reminder_due_utc'].' UTC')):null;
             $l['withdrawn']=$l['status']==='processing'&&$l['cancellation_reason']!==null;
             $l['url']=$l['withdrawn']?null:app_base_url().'/entradas/pago-reserva/?token='.rawurlencode($l['public_token']);
             if($l['status']==='pending'&&$this->reservationLinkExpired($l))$l['status']='expired';
@@ -395,7 +400,16 @@ trait ReservationOperations
             if($other['pending_cents']>0&&$this->reservationWithdrawnCents($id)>0)throw new RuntimeException('Ya hay una solicitud en espera. Cancélala antes de preparar otra.',409);
             if($amount>$f['outstanding_cents']-$other['active_cents']-$other['pending_cents'])throw new RuntimeException('El importe supera el saldo libre de otros enlaces. Cancela primero los enlaces pendientes que quieras sustituir.',409);
             $expiry=$when;if(!empty($o['reservation_expires_at'])&&($expiry===null||$o['reservation_expires_at']<$expiry))$expiry=$o['reservation_expires_at'];
-            $this->pdo->prepare('INSERT INTO ticket_reservation_links (order_id,public_token,amount_cents,currency,expires_at,reservation_expiry_snapshot,idempotency_key,request_hash,created_by,created_at,updated_at) VALUES (?,?,?,?,?,?,?,?,?,NOW(),NOW())')->execute([$id,public_token(32),$amount,$o['currency'],$expiry,$o['reservation_expires_at'],$key,$hash,$actor]);
+            $mode=null;
+            if(($data['send_reminder']??true)===true&&!$o['is_test']){
+                $mode=filter_var($o['email'],FILTER_VALIDATE_EMAIL)
+                    ?(filter_var($data['send_email']??true,FILTER_VALIDATE_BOOLEAN)?'email':null)
+                    :'whatsapp';
+            }
+            $this->pdo->prepare('INSERT INTO ticket_reservation_links
+                (order_id,public_token,amount_cents,currency,expires_at,reservation_expiry_snapshot,idempotency_key,request_hash,created_by,created_at,updated_at,reminder_channel,reminder_due_utc)
+                VALUES (?,?,?,?,?,?,?,?,?,NOW(),NOW(),?,IF(?="whatsapp",DATE_ADD(UTC_TIMESTAMP(),INTERVAL '.ReservationReminders::HOURS.' HOUR),NULL))')
+                ->execute([$id,public_token(32),$amount,$o['currency'],$expiry,$o['reservation_expires_at'],$key,$hash,$actor,$mode,$mode]);
             $this->pdo->prepare('UPDATE ticket_orders SET reservation_revision=reservation_revision+1,updated_at=NOW() WHERE id=?')->execute([$id]);$this->reservationAudit($actor,'reservation_payment_link_created',$id,['amount_cents'=>$amount,'request_id'=>$key]);
         });
         $q=$this->pdo->prepare('SELECT id FROM ticket_reservation_links WHERE order_id=? AND idempotency_key=?');$q->execute([$id,$key]);
@@ -437,8 +451,23 @@ trait ReservationOperations
             try{$sent=$this->mailer->sendReservationMessage($job['recipient'],$job['message']);}catch(\Throwable $e){$sent=false;}
             $job['status']=$sent?'sent':'failed';
             $this->pdo->prepare('UPDATE email_deliveries SET status=?,error_message=?,sent_at=IF(?="sent",NOW(),NULL),updated_at=NOW() WHERE id=?')->execute([$job['status'],$sent?null:'mail_not_accepted',$job['status'],$job['id']]);
+            if($sent)$this->pdo->prepare('UPDATE ticket_reservation_links SET reminder_due_utc=DATE_ADD(UTC_TIMESTAMP(),INTERVAL '.ReservationReminders::HOURS.' HOUR)
+                WHERE id=? AND reminder_channel="email" AND reminder_due_utc IS NULL')->execute([$linkId]);
         }
         return $this->adminReservationDetail($id)+['reservation_email'=>['status'=>$job['status'],'recipient'=>$job['recipient']]];
+    }
+
+    public function adminConfirmReservationReminder(int $id,int $linkId,array $data,string $actor): array
+    {
+        $this->reservationTransaction(function()use($id,$linkId,$data,$actor){
+            $o=$this->reservationLock($id);
+            $this->reservationVersion($o,$data);
+            $due=(new ReservationReminders($this->pdo))->manualDue([$id]);
+            if(!in_array($linkId,$due[$id]??[],true))throw new RuntimeException('Este recordatorio ya no está pendiente. Actualiza la reserva.',409);
+            $this->pdo->prepare('UPDATE ticket_reservation_links SET reminder_done_utc=UTC_TIMESTAMP() WHERE id=? AND order_id=?')->execute([$linkId,$id]);
+            $this->reservationAudit($actor,'reservation_reminder_marked_sent',$id,['link_id'=>$linkId,'channel'=>'whatsapp']);
+        });
+        return $this->adminReservationDetail($id);
     }
 
     public function adminCancelReservationLink(int $id,int $linkId,array $data,string $actor,bool $canReconcile=false): array

@@ -24,6 +24,19 @@ final class ReservationEmail
             ."\n\nEl saldo refleja los movimientos registrados al enviar este correo. Este mensaje no acredita el pago ni sustituye las entradas con QR.\n\nGracias por celebrar con Perigallo.";
         return ['subject'=>$subject,'body'=>$body,'url'=>$url];
     }
+    public static function reminder(array $link): array
+    {
+        $amount=number_format((int)$link['amount_cents']/100,2,',','.').' €';
+        $url=app_base_url().'/entradas/pago-reserva/?token='.rawurlencode($link['public_token']);
+        $body='Hola, '.$link['first_name'].".\n\nTe recordamos que queda pendiente el pago de ".$amount
+            .' para tu reserva de «'.$link['event_title'].'» en Perigallo (ref. '.$link['redsys_order'].")."
+            .($link['expires_at']?"\nEl enlace estará disponible hasta el ".date('d/m/Y H:i',strtotime($link['expires_at'])).' (hora de Madrid).':'')
+            ."\n\nPuedes completar el pago desde el mismo enlace."
+            ."\n\nSi ya has pagado o ves la operación pendiente en tu banco, no repitas el pago. Si necesitas ayuda, contacta con nosotros."
+            ."\n\nGracias,\nEquipo Perigallo\n\n".$url;
+        return ['subject'=>'Recordatorio de pago · Perigallo','heading'=>'Pago pendiente de tu reserva','body'=>$body,'url'=>$url];
+    }
+
     public static function payment(array $order, array $finance, array $event, int $amount): array
     {
         $money=static fn($c)=>number_format((int)$c/100,2,',','.').' €';

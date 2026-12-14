@@ -9,6 +9,7 @@ require dirname(__DIR__) . '/src/bootstrap.php';
 
 use Perigallo\Ticketing\Database;
 use Perigallo\Ticketing\Mailer;
+use Perigallo\Ticketing\ReservationReminders;
 use Perigallo\Ticketing\TicketDeliveryDiagnostics;
 use Perigallo\Ticketing\TicketDeliveryQueue;
 
@@ -36,6 +37,11 @@ try {
         $queue = new TicketDeliveryQueue($pdo, new Mailer());
         $stage = $dryRun ? 'inspect_read_only' : 'process_due';
         $result = $dryRun ? $queue->inspect() : $queue->processDue($limit);
+        if (!$dryRun && env_value('APP_ENV') === 'production' && env_value('PAYMENT_ENVIRONMENT') === 'production') {
+            $stage = 'reservation_reminders';
+            $result['reminders'] = (new ReservationReminders($pdo))->processDue(new Mailer(), $limit);
+            if ($result['reminders']['failed'] > 0) $exitCode = 2;
+        }
         $record = ['ok' => true, 'time' => date(DATE_ATOM), 'php' => PHP_VERSION] + $result;
         fwrite(STDOUT, json_encode($record, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES) . PHP_EOL);
         if (!$dryRun && ($result['failed'] ?? 0) > 0) $exitCode = 2;
