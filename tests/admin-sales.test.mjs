@@ -107,3 +107,18 @@ test('la edición distingue las solicitudes activas del historial y respeta los 
  data.order.outstanding_cents=13000;
  assert.equal(ui.availableForLink(data),13000);
 });
+
+test('un enlace desactivado se puede sustituir sin ofrecer el pago mientras se verifica el anterior',()=>{
+ const ui=ctx.window.PerigalloReservations;
+ const link={id:8,status:'processing',amount_cents:60000};
+ assert.match(ui.cancelAction(link,true),/Desactivar enlace/);
+ link.withdrawn=true;
+ assert.match(ui.cancelAction(link,true),/Confirmar que no hubo cargo/);
+ assert.doesNotMatch(ui.cancelAction(link,false),/<button/);
+ const data={order:{outstanding_cents:123500},links:[link]};
+ assert.equal(ui.availableForLink(data),123500);
+ const next={status:'pending',amount_cents:60000,waiting_for_previous:true,url:'https://example.test/nuevo'};
+ data.links.push(next);
+ assert.equal(ui.availableForLink(data),0);
+ assert.match(ui.whatsAppMessage(data,next),/solo permitirá pagar cuando se confirme que no hubo cargo/);
+});
