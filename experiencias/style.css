@@ -224,3 +224,21 @@ dialog{border:0;padding:0;background:var(--paper);color:var(--ink);width:min(126
 .inquiry-choices input:focus-visible + span {outline:2px solid #80682f;outline-offset:2px}
 .inquiry-choices input:disabled + span {background:transparent;color:#77796f;border-color:#d8d9d1;cursor:default;text-decoration:line-through}
 .group-inquiry .inquiry-submit:disabled {opacity:.5;cursor:default}
+
+.upcoming-shows[hidden], .season-link[hidden] {display:none}
+.upcoming-shows {background:#faf8ee;scroll-margin-top:70px}
+.upcoming-shows h2 {margin:14px 0 36px}
+.upcoming-show {display:flex;align-items:center;justify-content:space-between;gap:32px;border-top:1px solid #c7caba;padding:32px 0}
+.upcoming-show > div {min-width:0;overflow-wrap:anywhere}
+.upcoming-show .card-date {font-size:13px;text-transform:uppercase;letter-spacing:.055em}
+.upcoming-show h3 {font-size:clamp(28px,3vw,54px);line-height:1.04;letter-spacing:-.05em;margin:12px 0}
+.show-story {font-size:16px;line-height:1.55;max-width:68ch;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
+.show-price {flex-shrink:0;text-align:right;font-size:14px}
+.show-price strong {font-size:23px}
+.show-price a {margin-top:14px;display:flex;gap:36px;justify-content:space-between;padding:15px 20px;text-decoration:none;background:#304536;color:#fff}
+.show-price a:hover {background:#1b2e20}
+@media (max-width:700px) {
+  .upcoming-show {display:grid;gap:18px}
+  .show-price {text-align:left}
+  .season-link {margin-top:12px}
+}

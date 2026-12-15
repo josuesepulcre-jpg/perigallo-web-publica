@@ -110,7 +110,7 @@
 
   function eventCard(event) {
     var href = "/experiencias/" + encodeURIComponent(event.slug) + "/";
-    var isPerigalla01 = /la\s+perigalla\s*0?1/i.test(String(event.title || ""));
+    var isPerigalla01 = isPerigalla01Event(event);
     var storyHref = isPerigalla01 ? "/la-perigalla-01/" : href;
     var storyLabel = isPerigalla01 ? "Descubrir la historia" : "Descubrir la experiencia";
     var salePrice = Number(event.price_from_cents || 0);
@@ -191,6 +191,7 @@
         setEventSchema(event, publicUrl);
       }
       root.innerHTML = (ended ? '<div class="event-past-notice" role="status">Esta experiencia ya se ha celebrado. <a href="/experiencias/">Ver próximas experiencias →</a></div>' : "") + renderEventDetail(event, preview);
+      document.body.classList.toggle("suite-programme", !!event.suite_programme);
       document.body.classList.toggle("perigalla-landing-page", isPerigalla01Event(event));
       document.body.classList.toggle("perigalla-comedy-page", event.slug === "perigalla-comedy");
       if (event.slug === "perigalla-comedy") {
@@ -201,6 +202,15 @@
         });
       }
       initEventPurchaseControls(root);
+      if (event.suite_programme && 'IntersectionObserver' in window) {
+        var floating = root.querySelector('.event-floating-purchase');
+        var purchase = root.querySelector('[data-ticket-checkout-link]');
+        if (floating && purchase) {
+          new IntersectionObserver(function (entries) {
+            floating.classList.toggle('is-at-checkout', entries[0].isIntersecting);
+          }, { rootMargin: '0px 0px 100px 0px' }).observe(purchase);
+        }
+      }
       initExperienceAccordions(root);
       initIncludedInformationLink(root);
       if (window.location.hash) {
@@ -245,7 +255,7 @@
   }
 
   function isPerigalla01Event(event) {
-    return /la\s+perigalla\s*0?1/i.test(String(event.title || ""));
+    return !event.suite_programme && /la\s+perigalla\s*0?1/i.test(String(event.title || ""));
   }
 
   function perigallaGastronomyItems(dishes, startIndex) {
@@ -426,7 +436,7 @@
       var types = event.ticket_types || [];
       var gallery = (event.gallery || []).filter(Boolean).map(function (url) { return '<img loading="lazy" src="' + escapeAttr(previewAssetUrl(url, preview)) + '" alt="Detalle de ' + escapeHtml(event.title) + '">'; }).join("");
       var imageUrl = previewAssetUrl(event.image_url || "/assets/images/finca-la-llaguna-principal.jpg", preview);
-      var isPerigalla01 = /la\s+perigalla\s*0?1/i.test(String(event.title || ""));
+      var isPerigalla01 = isPerigalla01Event(event);
       if (isPerigalla01) return renderPerigalla01Landing(event, preview);
       var storyLede = event.slug === "perigalla-comedy" ? "Cena cóctel, una noche entre amigos y el humor de Rubén Serrano." : "Una noche donde gastronomía, música y puesta en escena cuentan una misma historia.";
       var experienceName = isPerigalla01 ? "La Perigalla 01" : event.title;
@@ -464,9 +474,9 @@
         '<div class="ticket-types">' + ticketCards + '</div>',
         '</section>',
         '</div>',
-        '<div class="event-chapter-inner event-chapter-entry-progress"><a class="event-chapter-next event-chapter-next-entry" href="' + escapeAttr(storyCtaUrl) + '"><span class="event-chapter-next-index">01 / 03</span><span>' + escapeHtml(storyCtaLabel) + '</span><b aria-hidden="true">→</b></a></div>',
+        event.suite_programme ? '' : '<div class="event-chapter-inner event-chapter-entry-progress"><a class="event-chapter-next event-chapter-next-entry" href="' + escapeAttr(storyCtaUrl) + '"><span class="event-chapter-next-index">01 / 03</span><span>' + escapeHtml(storyCtaLabel) + '</span><b aria-hidden="true">→</b></a></div>',
         '</section>',
-        '<section class="event-story event-story-layout event-chapter event-chapter-story" id="experiencia" data-analytics-section="experiencia"><span class="event-anchor" id="historia" aria-hidden="true"></span><div class="event-chapter-inner event-story-editorial">' + storyVisual + '<div class="event-story-copy"><span class="ticket-eyebrow">02 / 03 · La experiencia</span><h2>' + escapeHtml(experienceName) + '</h2><p class="event-story-lede">' + escapeHtml(storyLede) + '</p><div class="ticket-copy event-story-text">' + storyText + '</div>' + storyVenue + '</div>' + eventCocktailMenu(event) + '<a class="event-chapter-next event-chapter-next-story" data-analytics-click="ver-detalles" href="#detalles"><span class="event-chapter-next-index">02 / 03</span><span>Todos los detalles</span><b aria-hidden="true">↓</b></a></div></section>',
+        event.suite_programme ? '' : '<section class="event-story event-story-layout event-chapter event-chapter-story" id="experiencia" data-analytics-section="experiencia"><span class="event-anchor" id="historia" aria-hidden="true"></span><div class="event-chapter-inner event-story-editorial">' + storyVisual + '<div class="event-story-copy"><span class="ticket-eyebrow">02 / 03 · La experiencia</span><h2>' + escapeHtml(experienceName) + '</h2><p class="event-story-lede">' + escapeHtml(storyLede) + '</p><div class="ticket-copy event-story-text">' + storyText + '</div>' + storyVenue + '</div>' + eventCocktailMenu(event) + '<a class="event-chapter-next event-chapter-next-story" data-analytics-click="ver-detalles" href="#detalles"><span class="event-chapter-next-index">02 / 03</span><span>Todos los detalles</span><b aria-hidden="true">↓</b></a></div></section>',
         gallery ? '<section class="event-gallery" id="galeria" data-analytics-section="galeria">' + gallery + '</section>' : '',
         information ? '<section class="event-public-information event-public-information-accordions event-chapter event-chapter-details" id="detalles" data-analytics-section="detalles"><span class="event-anchor" id="faq" aria-hidden="true"></span><div class="event-chapter-inner event-details-layout"><header class="experience-information-heading"><span class="ticket-eyebrow">03 / 03 · Detalles</span><h2>Todo lo que necesitas saber</h2><p>Los detalles de la experiencia.</p></header><div class="event-details-body">' + information + '</div></div></section>' : '',
         eventFloatingPurchaseCta(event, types, "reservar"),
@@ -711,7 +721,7 @@
       accessFact("duration", "Duración", durationText(event.starts_at, event.ends_at)),
       accessFact("place", "Lugar", place, event.location ? locality : "")
     ];
-    if (/la\s+perigalla\s*0?1/i.test(String(event.title || ""))) {
+    if (isPerigalla01Event(event)) {
       facts.push(perigallaDressCodeFact());
     }
     return facts.filter(Boolean).join("");
@@ -771,7 +781,9 @@
   }
 
   function ticketTypeRow(type, event, preview) {
-    var availability = availabilityText(type);
+    var availability = event.suite_programme && type.status === "on_sale"
+      ? (type.available === 1 ? "Última plaza disponible" : type.available + " plazas disponibles")
+      : availabilityText(type);
     var includes = ticketIncludedHighlights(event);
     var isHoraCero = event.slug === 'hora-cero-2026';
     var includedPanel = event.included_text ? '<div class="ticket-access-included-panel' + (isHoraCero ? ' hc-included-panel' : '') + '" id="ticket-included-' + escapeAttr(type.id) + '" hidden>' + (isHoraCero ? horaCeroIncludedContent(event.included_text) : textParagraphs(event.included_text)) + '</div>' : '';
@@ -808,7 +820,7 @@
   }
 
   function ticketIncludedHighlights(event) {
-    if (!/la\s+perigalla\s*0?1/i.test(String(event.title || "")) || !event.included_text) return "";
+    if (!isPerigalla01Event(event) || !event.included_text) return "";
     return '<section class="ticket-access-includes-summary" aria-label="Qué incluye tu entrada">' +
       '<span>Qué incluye tu entrada</span><ul>' +
       '<li>Acceso completo a La Perigalla 01</li>' +
@@ -818,7 +830,7 @@
   }
 
   function dressCodeNotice(event, dress) {
-    var isPerigalla01 = /la\s+perigalla\s*0?1/i.test(String(event.title || ""));
+    var isPerigalla01 = isPerigalla01Event(event);
     if (!isPerigalla01) {
       return '<p class="ticket-access-dress"><span class="ticket-access-icon" aria-hidden="true">' + accessIcon("dress") + '</span><span><small>Código de vestimenta</small><strong>' + escapeHtml(dress) + '</strong></span></p>';
     }

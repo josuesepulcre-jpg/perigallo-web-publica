@@ -29,6 +29,11 @@ final class PublicEventCache
             max(0, min(60, (int) env_value('PUBLIC_EVENTS_CACHE_SECONDS', '15'))));
     }
 
+    public function invalidate(): void
+    {
+        if ($this->ttl > 0) @unlink($this->directory . '/events.json');
+    }
+
     public function status(): string
     {
         return $this->status;

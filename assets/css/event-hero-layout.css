@@ -1925,3 +1925,11 @@ body.ticketing-page.perigalla-comedy-page .event-artist-social a > b { color: #e
 body.ticketing-page.perigalla-comedy-page .event-artist-social a:hover { background: rgba(205,177,151,.14); border-color: #e2cdb5; transform: translateY(-2px); }
 body.ticketing-page.perigalla-comedy-page .event-artist-social a:focus-visible { outline: 2px solid #e2cdb5; outline-offset: 4px; }
 @media(max-width:420px) { body.ticketing-page.perigalla-comedy-page .event-artist-social a { width: 100%; gap: .75rem; } }
+
+/* The public header already occupies its own row. Keep the cookie choices clickable. */
+body.ticketing-page.suite-programme .ticketing-main { padding-top: 0; }
+body.ticketing-page:has(.pg-analytics-consent) .event-floating-purchase { visibility: hidden; }
+body.suite-programme .event-floating-purchase.is-at-checkout { visibility: hidden; }
+body.suite-programme .ticket-access-eyebrow,
+body.suite-programme .ticket-access-decision-kicker,
+body.suite-programme .ticket-type-price .ticket-promo-label { color:#66513d; }

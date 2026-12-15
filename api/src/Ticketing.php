@@ -12,6 +12,7 @@ use RuntimeException;
 final class Ticketing
 {
     use ReservationOperations;
+    use SuiteExperienceSales;
     private ?DiscountCodes $discountCodes = null;
     private ?bool $cashOrderSchemaAvailable = null;
     private ?bool $manualCardPaymentSchemaAvailable = null;
@@ -74,7 +75,13 @@ final class Ticketing
                )
              ORDER BY e.starts_at ASC'
         );
-        return array_map([$this, 'publicEvent'], $stmt->fetchAll());
+        return array_map(function (array $event) {
+            if ($this->isSuiteProgramme($event) && $event['starts_at'] > now_mysql()
+                && $this->eventCommittedQuantity((int) $event['id']) >= (int) $event['capacity']) {
+                $event['status'] = 'sold_out';
+            }
+            return $this->publicEvent($event);
+        }, $stmt->fetchAll());
     }
 
     public function getEventBySlug(string $slug): ?array
@@ -831,6 +838,20 @@ final class Ticketing
             }
             $accepted = ctype_digit($responseCode) && (int) $responseCode >= 0 && (int) $responseCode <= 99;
             if (!empty($attempt['reservation_link_id'])) return $this->reservationRedsysNotification($attempt,$order,$params,$notificationHash,$responseCode,$accepted);
+            // Never revive cancelled/refunded admissions or issue a second QR
+            // for a place already released by checkout and possibly resold.
+            if ($this->releasedSuiteOrder($order)) {
+                if ($accepted && !in_array($order['payment_status'], ['paid', 'refunded'], true)) {
+                    $this->pdo->prepare('UPDATE payment_attempts SET status="manual_review", response_code=?, notification_hash=?,
+                        notification_received_at=NOW(), raw_response=?, updated_at=NOW() WHERE id=?')
+                        ->execute([$responseCode, $notificationHash, json_encode($params), $attempt['id']]);
+                    $this->pdo->prepare('UPDATE ticket_orders SET status="manual_review", payment_status="paid",
+                        paid_at=NOW(),updated_at=NOW() WHERE id=?')->execute([$order['id']]);
+                    $this->discounts()->releaseForOrder((int) $order['id'], 'cancelled');
+                }
+                $this->pdo->commit();
+                return ['ok' => true, 'accepted' => $accepted, 'order' => $orderNumber];
+            }
             $attemptStatus = $accepted ? 'accepted' : 'denied';
             $orderStatus = $accepted ? 'paid' : 'denied';
             $commercialStatus = $accepted ? 'confirmed' : 'pending_payment';
@@ -1622,7 +1643,7 @@ final class Ticketing
 
     public function adminCreateTicketType(int $eventId, array $data): array
     {
-        $this->requireAdminEvent($eventId);
+        $this->assertStandaloneEvent($this->requireAdminEvent($eventId));
         $this->validateTicketType($data);
         $stmt = $this->pdo->prepare(
             'INSERT INTO ticket_types
@@ -1817,6 +1838,7 @@ final class Ticketing
     public function adminUpdateEvent(int $eventId, array $data): array
     {
         $existing = $this->requireAdminEvent($eventId);
+        $this->assertStandaloneEvent($existing);
         $existingIsTest = !empty($existing['is_test']);
         $requestedIsTest = array_key_exists('is_test', $data) ? !empty($data['is_test']) : $existingIsTest;
         if ($requestedIsTest !== $existingIsTest) {
@@ -1827,6 +1849,7 @@ final class Ticketing
             }
         }
         $merged = array_merge($existing, $data);
+        if (($merged['category'] ?? '') === 'suite_programme') throw new InvalidArgumentException('Categoría reservada para Suite.');
         $merged['is_test'] = $requestedIsTest;
         $status = $this->eventStatus($merged);
         // El acceso solo mediante enlace nunca debe aparecer en los listados.
@@ -1993,6 +2016,7 @@ final class Ticketing
     public function adminSetEventPublication(int $eventId, bool $publish): array
     {
         $event = $this->requireAdminEvent($eventId);
+        $this->assertStandaloneEvent($event);
         if ($publish) {
             $this->validateEventForPublication($event);
             $this->pdo->prepare('UPDATE events SET status="published", visible=1, publication_at=COALESCE(publication_at, NOW()), updated_at=NOW() WHERE id=?')->execute([$eventId]);
@@ -2027,7 +2051,7 @@ final class Ticketing
 
     public function adminSetEventArchived(int $eventId, bool $archive): array
     {
-        $this->requireAdminEvent($eventId);
+        $this->assertStandaloneEvent($this->requireAdminEvent($eventId));
         if ($archive) {
             $this->pdo->prepare('UPDATE events SET status="archived", visible=0, updated_at=NOW() WHERE id=?')->execute([$eventId]);
         }
@@ -2082,7 +2106,7 @@ final class Ticketing
 
     public function adminUpdateTicketType(int $eventId, int $ticketTypeId, array $data): array
     {
-        $this->requireAdminEvent($eventId);
+        $this->assertStandaloneEvent($this->requireAdminEvent($eventId));
         $existing = $this->requireTicketType($eventId, $ticketTypeId);
         $merged = array_merge($existing, $data);
         $this->validateTicketType($merged);
@@ -2132,6 +2156,7 @@ final class Ticketing
 
     public function adminArchiveOrDeleteTicketType(int $eventId, int $ticketTypeId): array
     {
+        $this->assertStandaloneEvent($this->requireAdminEvent($eventId));
         $this->requireTicketType($eventId, $ticketTypeId);
         if ($this->ticketCommittedQuantity($ticketTypeId) > 0) {
             $this->pdo->prepare('UPDATE ticket_types SET active=0, visible=0, status="archived", archived_at=NOW(), updated_at=NOW() WHERE id=?')->execute([$ticketTypeId]);
@@ -2723,13 +2748,20 @@ final class Ticketing
     /** Lock the shared adult/child pool before checking any individual ticket type. */
     private function lockEventPlaces(int $eventId, array $items): void
     {
-        $q=$this->pdo->prepare('SELECT capacity FROM events WHERE id=? FOR UPDATE');$q->execute([$eventId]);
-        $capacity=$q->fetchColumn();$requested=0;
+        $q=$this->pdo->prepare('SELECT capacity,category,status FROM events WHERE id=? FOR UPDATE');$q->execute([$eventId]);
+        $current=$q->fetch();
+        if ($current && $current['category'] === 'suite_programme' && $current['status'] !== 'published') {
+            throw new RuntimeException('La venta está pausada.', 409);
+        }
+        $capacity=$current['capacity'] ?? false;$requested=0;
         foreach($items as $item)$requested+=max(0,(int)($item['quantity']??0));
         // Locking reads see the latest committed seats even under REPEATABLE READ.
         $seats=$this->pdo->prepare('SELECT i.quantity FROM ticket_order_items i JOIN ticket_orders o ON o.id=i.order_id WHERE i.event_id=? AND o.is_test=0 AND (o.status="paid" OR (o.status="pending" AND o.order_status="confirmed" AND o.reservation_expires_at IS NULL) OR (o.status IN ("pending","payment_processing") AND (o.reservation_expires_at>NOW() OR (o.status="payment_processing" AND o.order_status="confirmed" AND o.reservation_expires_at IS NULL)))) FOR UPDATE');
         $seats->execute([$eventId]);$committed=array_sum(array_map('intval',$seats->fetchAll(\PDO::FETCH_COLUMN)));
         if($capacity===false||$committed+$requested>(int)$capacity) {
+            if (($current['category'] ?? '') === 'suite_programme') {
+                throw new InvalidArgumentException('No quedan suficientes plazas para este grupo. Actualiza la página para consultar la disponibilidad.');
+            }
             throw new \RuntimeException('No quedan suficientes plazas para este grupo. Contacta con Perigallo para consultar disponibilidad.');
         }
     }
@@ -2996,6 +3028,7 @@ final class Ticketing
     {
         return [
             'id' => (int) $event['id'],
+            'suite_programme' => $this->isSuiteProgramme($event),
             'slug' => $event['slug'],
             'title' => $event['title'],
             'subtitle' => $event['subtitle'],
@@ -3045,7 +3078,7 @@ final class Ticketing
              WHERE slug = ? AND visible = 1
              AND (status = "published" OR (status = "scheduled" AND publication_at IS NOT NULL AND publication_at <= NOW()))
              AND sale_starts_at <= NOW() AND sale_ends_at >= NOW()
-             LIMIT 1'
+             LIMIT 1' . ($this->pdo->inTransaction() ? ' FOR UPDATE' : '')
         );
         $stmt->execute([$slug]);
         $event = $stmt->fetch();

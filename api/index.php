@@ -300,6 +300,13 @@ try {
         $sourceApp = 'suite';
         $idempotencyKey = (string) ($_SERVER['HTTP_X_IDEMPOTENCY_KEY'] ?? '');
 
+        if (in_array($method, ['GET', 'POST'], true) && preg_match('#^/internal/experiences/([a-f0-9-]{36})/suite-sales$#i', $path, $m)) {
+            header('Cache-Control: private, no-store');
+            $sales = $method === 'GET' ? $ticketing()->suiteSales($m[1]) : $ticketing()->changeSuiteSales($m[1], read_json_body(), $idempotencyKey);
+            json_response(['ok' => true, 'sales' => $sales]);
+            return;
+        }
+
         if ($method === 'GET' && $path === '/internal/experiences') {
             $type = isset($_GET['type']) ? (string) $_GET['type'] : null;
             json_response(['ok' => true, 'experiences' => $ticketing()->integrationListExperiences($type)]);
