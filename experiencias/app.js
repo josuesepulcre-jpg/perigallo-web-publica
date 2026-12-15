@@ -404,3 +404,29 @@ dialog.addEventListener('close',()=>{stopInquiryUpdates?.();stopInquiryUpdates=u
 const params = new URLSearchParams(location.search);
 const initial = params.get('plan');
 if (PLANS.some(plan => plan.id === initial)) openPlan(initial, params.get('hoja'));
+
+// Seasonal menus stay independent of the live ticket office.
+async function loadProgrammes() {
+  const response = await fetch('/api/events', { headers: { Accept: 'application/json' }, signal: AbortSignal.timeout(10000) });
+  if (!response.ok) return;
+  const data = await response.json();
+  if (!data.ok) return;
+  const events = window.PerigalloAgenda.upcoming(data.events).filter(event => event.suite_programme);
+  if (!events.length) return;
+  const date = new Intl.DateTimeFormat('es-ES', { timeZone: 'Europe/Madrid', weekday: 'long', day: 'numeric', month: 'long', year: 'numeric', hour: '2-digit', minute: '2-digit' });
+  const price = new Intl.NumberFormat('es-ES', {style:'currency',currency:'EUR'});
+  $('#shows').innerHTML = events.map(event => {
+    const href = '/experiencias/' + encodeURIComponent(event.slug) + '/';
+    const when = date.format(new Date(window.PerigalloAgenda.timestamp(event.starts_at)));
+    return `<article class="upcoming-show">
+      <div><p class="card-date">${esc(when)}</p><h3>${esc(event.title)}</h3>
+      <p class="show-story">${esc(event.description)}</p></div>
+      <div class="show-price"><strong>${price.format(event.price_from_cents / 100)}</strong> / persona
+      <a href="${href}">${event.status === 'sold_out' ? 'Aforo completo' : 'Ver entradas'} <span aria-hidden="true">↗</span></a></div>
+    </article>`;
+  }).join('');
+  $('#agenda').hidden = false;
+  $('.season-link[href="#agenda"]').hidden = false;
+  if (location.hash === '#agenda') $('#agenda').scrollIntoView();
+}
+loadProgrammes().catch(() => { /* Keep the seasonal programme available offline. */ });
