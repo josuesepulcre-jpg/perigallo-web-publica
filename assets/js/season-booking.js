@@ -7,7 +7,7 @@ const dates=value=>new Date(value+'T12:00:00').toLocaleDateString('es-ES',{day:'
 const planCopy={
  navidad:'Bebidas incluidas. También tenemos menú infantil.',
  hora:'Gastronomía, bebidas, barra libre y experiencias. Recorrido de 14:00 a medianoche. Apertura a las 13:30.',
- nuevo:'Bebidas del menú de adultos aparte. El menú infantil incluye agua y refrescos.'
+ nuevo:'El menú de adultos incluye agua, refrescos, cerveza y vino. El menú infantil incluye agua y refrescos.'
 };
 async function request(url,options={}){
  const response=await fetch(url,{...options,headers:{'Content-Type':'application/json',...options.headers}});

@@ -28,8 +28,32 @@ if(!$p->query("SHOW TABLES LIKE 'ticket_reservation_links'")->fetchColumn())
 $p->exec(file_get_contents(dirname(__DIR__).'/database/migrations/034_reservation_link_retries.sql'));
 $p->exec(file_get_contents(dirname(__DIR__).'/database/migrations/035_reservation_reminders.sql'));
 $p->exec(file_get_contents(dirname(__DIR__).'/database/migrations/033_holded_reservation_receipts.sql'));
+$p->exec(file_get_contents(dirname(__DIR__).'/database/migrations/036_reservation_time_cash_purpose.sql'));
 $body=fixture();$r=$t->adminCreateReservation($body,'qa',true);$id=(int)$r['order']['id'];check($r['order']['total_cents'],52000,'520 EUR total');check($r['order']['paid_cents'],0,'unpaid');check($r['order']['occupancy_status'],'confirmed','independent occupancy');check(activeTickets($id),0,'no active QR before payment');$e=$t->adminGetEvent($body['event_id']);check((int)$e['reserved'],8,'reserved seats, not sold');check((int)$e['sold'],0,'no sale before money');
 check((int)$t->adminCreateReservation($body,'qa',true)['order']['id'],$id,'creation idempotency');$changed=$body;$changed['quantity']=9;rejected(fn()=>$t->adminCreateReservation($changed,'qa',true),'changed request key');
+// Reservation time is a local clock value; older clients may omit it on edits.
+check($r['order']['reservation_time'],null,'older reservation has no time');
+$timeBody=fixture()+['reservation_time'=>'00:00'];
+$timed=$t->adminCreateReservation($timeBody,'qa',true);
+$timedId=(int)$timed['order']['id'];
+check($timed['order']['reservation_time'],'00:00','midnight is saved');
+check((int)$t->adminCreateReservation($timeBody,'qa',true)['order']['id'],$timedId,'timed create is idempotent');
+rejected(fn()=>$t->adminCreateReservation(array_replace($timeBody,['reservation_time'=>'09:00']),'qa',true),'changing the time conflicts with the same request ID');
+$timedEdit=array_replace($timeBody,['expected_revision'=>$timed['order']['reservation_revision'],'reservation_time'=>'14:30']);
+rejected(fn()=>$t->adminUpdateReservation($timedId,array_replace($timedEdit,['reservation_time'=>'24:00']),'qa',true),'invalid time rejected');
+$timed=$t->adminUpdateReservation($timedId,$timedEdit,'qa',true);
+check($timed['order']['reservation_time'],'14:30','editing persists the time');
+rejected(fn()=>$t->adminUpdateReservation($timedId,$timedEdit,'qa',true),'stale revision cannot overwrite the time');
+$timedEdit['expected_revision']=$timed['order']['reservation_revision'];
+unset($timedEdit['reservation_time']);
+$timed=$t->adminUpdateReservation($timedId,$timedEdit,'qa',true);
+check($timed['order']['reservation_time'],'14:30','omitting the time preserves it');
+$timedEdit['expected_revision']=$timed['order']['reservation_revision'];
+$timedEdit['quantity']=9;
+$timed=$t->adminUpdateReservation($timedId,$timedEdit+['reservation_time'=>''],'qa',true);
+check($timed['order']['reservation_time'],null,'clearing the time works in an edit that also changes seats');
+check($timed['order']['reservation_expires_at'],null,'reservation time is separate from expiry');
+
 $receipt=['request_id'=>keyForTest(),'expected_revision'=>$r['order']['reservation_revision'],'amount_euros'=>'120','method'=>'cash'];$r=$t->adminReservationPayment($id,$receipt,'qa');$r=$t->adminReservationPayment($id,$receipt,'qa');check(count($r['payments']),1,'manual idempotency');check($r['order']['paid_cents'],12000,'partial cash');check($r['order']['outstanding_cents'],40000,'pending 400');rejected(fn()=>$t->adminReservationPayment($id,$receipt+['extra'=>'ignored'],'qa',true),'refund requires confirmation');
 $e=$t->adminGetEvent($body['event_id']);check((int)$e['revenue_cents'],12000,'partial event revenue');$report=$t->adminEventPaymentReport($body['event_id']);check((int)$report['totals']['cash_cents'],12000,'cash report includes partial receipts');$door=$t->adminEventAttendees($body['event_id'],true);check(count($door['pending_reservations']),1,'pending reservation on door list');check((int)$door['pending_reservations'][0]['outstanding_cents'],40000,'door shows debt, not total');
 $r=qaPaymentLink($r,'200');$token=$r['links'][0]['public_token'];$form=$t->startReservationLink($token);check($t->startReservationLink($token),$form,'same gateway attempt on retry');check($t->adminReservationDetail($id)['order']['paid_cents'],12000,'opening link not payment');rejected(fn()=>pay($t->adminReservationDetail($id),'201'),'processing amount reserved');rejected(fn()=>$t->adminCancelReservation($id,['expected_revision'=>$r['order']['reservation_revision'],'reason'=>'QA'],'qa'),'cannot release seats during charge');
@@ -154,6 +178,33 @@ $p->prepare('UPDATE ticket_types SET capacity=0,manual_reserve_capacity=0 WHERE 
 echo "PASS event availability respects enabled menus, manual quotas and physical capacity\n";
 echo "PASS reservation lifecycle, mixed payments, signed callbacks, reports, refunds, idempotency, permissions, QR and concurrent capacity\n";
 
+// Cash purposes must stay tied to a single movement, without exposing internal notes.
+$cash=$t->adminCreateReservation(fixture()+['reservation_time'=>'13:45'],'qa',true);
+$cashId=(int)$cash['order']['id'];
+foreach(['deposit','advance'] as $i=>$purpose){
+    $payment=['request_id'=>keyForTest(),'expected_revision'=>$cash['order']['reservation_revision'],
+        'method'=>'cash','cash_purpose'=>$purpose,'amount_euros'=>'30','notes'=>'Internal memo'];
+    foreach([['method'=>'card_present'],['method'=>'bank_transfer'],['cash_purpose'=>'other']] as $invalid){
+        rejected(fn()=>$t->adminReservationPayment($cashId,array_replace($payment,$invalid),'qa'),'reject incompatible cash purpose');
+    }
+    $cash=$t->adminReservationPayment($cashId,$payment,'qa');
+    $cash=$t->adminReservationPayment($cashId,$payment,'qa');
+    rejected(fn()=>$t->adminReservationPayment($cashId,array_replace($payment,['cash_purpose'=>'']),'qa'),'changing purpose conflicts on retry');
+    check(count($cash['payments']),$i+1,'no duplicate manual receipt');
+    check($cash['payments'][$i]['cash_purpose'],$purpose,'per-receipt purpose');
+    check($cash['payments'][$i]['notes'],'Internal memo','keep private ledger notes');
+    check($cash['order']['reservation_time'],'13:45','manual payment preserves reservation time');
+    check($cash['order']['outstanding_cents'],52000-3000*($i+1),'deduct each deposit once');
+}
+foreach($cash['payments'] as $row){
+    $public=$t->reservationPublicReceipt(parse_url($row['receipt_url'],PHP_URL_FRAGMENT));
+    check($public['cash_purpose'],$row['cash_purpose'],'correct historical purpose on public receipt');
+    check(isset($public['notes']),false,'receipt does not expose internal notes');
+}
+rejected(fn()=>$t->adminReservationPayment($cashId,['request_id'=>keyForTest(),'expected_revision'=>$cash['order']['reservation_revision'],
+    'method'=>'cash','confirmed'=>true,'amount_euros'=>'30','cash_purpose'=>'advance'],'qa',true),'no cash purpose on refunds');
+echo "PASS reservation time, cash purposes, balance and receipt privacy\n";
+
 // A receipt is scoped to one manual movement, even after subsequent collections or refunds.
 $sample=fixture();
 $sample['quantity']=4;
@@ -175,7 +226,7 @@ check($view['amount_cents'],12000,'receipt amount');
 check($view['method'],'card_present','method');
 check($view['outstanding_cents'],36000,'live balance');
 check($view['reference'],$demo['order']['redsys_order'],'external reference');
-check(array_diff(array_keys($view),['reference','name','event_title','is_test','amount_cents','paid_at','method','total_cents','paid_cents','refunded_cents','outstanding_cents','occupancy_status']),[],'public fields only');
+check(array_diff(array_keys($view),['reference','name','event_title','is_test','amount_cents','paid_at','method','cash_purpose','total_cents','paid_cents','refunded_cents','outstanding_cents','occupancy_status']),[],'public fields only');
 check(activeTickets($demoId),0,'reading receipt does not issue QR');
 rejected(fn()=>$t->reservationPublicReceipt($demo['order']['public_token']),'order token is not a receipt');
 rejected(fn()=>$t->reservationPublicReceipt(substr($token,0,-1).(str_ends_with($token,'A')?'B':'A')),'invalid receipt signature');

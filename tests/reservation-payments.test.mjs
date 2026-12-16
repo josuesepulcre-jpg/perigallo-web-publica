@@ -46,3 +46,22 @@ test('el recordatorio manual usa el importe del enlace y confirma el envío por 
  assert.match(ui.reminderLabel({...l,status:'processing'}),/en pausa/);
  assert.equal(ui.reminderLabel({...l,status:'paid'}),'');
 });
+
+test('la hora de reserva se muestra en el listado y prevalece sobre la de apertura en WhatsApp',()=>{
+ const order={name:'Luz',reservation_time:'15:15',ticket_quantity:2,redsys_order:'R-28',occupancy_status:'confirmed'};
+ assert.match(ui.table([order]),/15:15/);
+ const text=ui.whatsAppMessage({order,items:[{event_starts_at:'2027-01-01 13:30:00'}]});
+ assert.match(text,/2027-01-01\nHora de la reserva: 15:15/);
+ assert.doesNotMatch(text,/13:30/);
+});
+
+test('el mensaje identifica la señal o el adelanto del movimiento correcto',()=>{
+ const order={name:'Luz',redsys_order:'R-28',event_title:'Año Nuevo'};
+ const payment={paid_at:'2026-12-15 14:55:00',method:'cash',amount_cents:3000,receipt_url:'https://example.test/receipt',notes:'Privado'};
+ for(const [purpose,concept] of [['deposit','señal'],['advance','adelanto']]){
+  const msg=ui.receiptMessage(order,{...payment,cash_purpose:purpose});
+  for(const field of [concept+' en efectivo','30,00','R-28',payment.receipt_url])assert.ok(msg.includes(field));
+  assert.doesNotMatch(msg,/Privado/);
+ }
+ assert.doesNotMatch(ui.receiptMessage(order,payment),/señal|adelanto/);
+});
