@@ -473,6 +473,12 @@
     return actions + '</div>';
   }
 
+  function reservationTimeMarkup(order) {
+    return order.is_reservation && order.reservation_time
+      ? '<small>Hora de la reserva <time>' + escapeHtml(order.reservation_time) + '</time></small>'
+      : '';
+  }
+
   function renderOrdersRows(orders, compact) {
     if (!orders.length) return '<div class="admin-empty"><strong>No se han registrado pedidos.</strong><span>Los pedidos aparecerán aquí cuando se complete una compra.</span></div>';
     return orders.map(function (order) {
@@ -494,7 +500,7 @@
       var delivery = isPaidCashOrder
         ? '<small class="admin-order-delivery"><span><strong>Entrega:</strong> ' + '<span class="admin-delivery-meta">WhatsApp Business · envío manual sin verificar</span></span></small>'
         : '<small class="admin-order-delivery"><span><strong>Entrega:</strong> ' + deliveryStatusMarkup("Email", emailDeliveryStatus) + (order.email_delivery_error ? '<span class="admin-delivery-error"> · ' + escapeHtml(order.email_delivery_error) + '</span>' : '') + '</span><span>' + deliveryStatusMarkup("WhatsApp", whatsAppDeliveryStatus) + (order.whatsapp_recipient ? '<span class="admin-delivery-meta"> · ' + escapeHtml(order.whatsapp_recipient) + '</span>' : '') + (order.whatsapp_template_name ? '<span class="admin-delivery-meta"> · ' + escapeHtml(order.whatsapp_template_name) + '</span>' : '') + (order.whatsapp_delivery_error ? '<span class="admin-delivery-error"> · ' + escapeHtml(order.whatsapp_delivery_error) + '</span>' : '') + '</span></small>';
-      var metadata = '<small>' + escapeHtml(orderOrigin(order)) + ' · Creada: ' + escapeHtml(reservationDateText(order.created_at)) + ' · Madrid' + '</small>' +
+      var metadata = reservationTimeMarkup(order) + '<small>' + escapeHtml(orderOrigin(order)) + ' · Creada: ' + escapeHtml(reservationDateText(order.created_at)) + ' · Madrid' + '</small>' +
         '<small>Contacto: ' + escapeHtml(order.phone || "Sin teléfono") + ' · ' + escapeHtml(order.email || "Sin correo") + '</small>' +
         (order.reservation_expires_at && !isSoldOrder(order) ? '<small>' + (isExpiredReservation(order) ? 'Caducó: ' : 'Caduca: ') + escapeHtml(reservationDateText(order.reservation_expires_at)) + ' · hora de Madrid</small>' : '') +
         (order.cash_payment_recorded_by ? '<small>Cobro registrado por: ' + escapeHtml(order.cash_payment_recorded_by) + '</small>' : '');
@@ -620,7 +626,7 @@
     var people = orders.reduce(function (sum, order) { return sum + Number(order.ticket_quantity || 0); }, 0);
     return '<p class="admin-sales-event-context">' + orders.length + (orders.length === 1 ? ' reserva' : ' reservas') + ' · ' + people + (people === 1 ? ' persona' : ' personas') + '</p><div class="reservation-table-wrap"><table class="reservation-table"><thead><tr><th>Cliente</th><th>Personas</th><th>Estado</th><th>Acciones</th></tr></thead><tbody>' + orders.slice().sort(function (a, b) { return String(a.name || '').localeCompare(String(b.name || ''), 'es'); }).map(function (order) {
       var orderStatus = order.is_reservation ? ({ confirmed: 'Confirmada', pending: 'Por confirmar' }[order.occupancy_status] || statusLabel(order.occupancy_status)) : statusLabel(isDoorPaymentPending(order) ? 'door_pending' : order.payment_status || order.status);
-      return '<tr><td data-label="Cliente"><strong>' + escapeHtml(order.name || 'Sin nombre') + '</strong><small>' + escapeHtml(order.phone || '') + '</small></td><td data-label="Personas">' + Number(order.ticket_quantity || 0) + '</td><td data-label="Estado">' + escapeHtml(orderStatus) + '</td><td data-label="Acciones">' + orderActions(order) + '</td></tr>';
+      return '<tr><td data-label="Cliente"><strong>' + escapeHtml(order.name || 'Sin nombre') + '</strong><small>' + escapeHtml(order.phone || '') + '</small>' + reservationTimeMarkup(order) + '</td><td data-label="Personas">' + Number(order.ticket_quantity || 0) + '</td><td data-label="Estado">' + escapeHtml(orderStatus) + '</td><td data-label="Acciones">' + orderActions(order) + '</td></tr>';
     }).join('') + '</tbody></table></div>';
   }
 

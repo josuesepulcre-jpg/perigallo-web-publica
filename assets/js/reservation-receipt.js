@@ -7,7 +7,8 @@
   const [day,time]=r.paid_at.split(' ');
   byId('date').dateTime=day+'T'+time;
   byId('date').textContent=day.split('-').reverse().join('/')+' · '+time.slice(0,5);
-  byId('method').textContent=methods[r.method];
+  const purpose=r.method==='cash'&&({deposit:'Señal',advance:'Adelanto'})[r.cash_purpose];
+  byId('method').textContent=methods[r.method]+(purpose?' · '+purpose:'');
   byId('event').textContent=r.event_title;
   byId('reference').textContent='#'+r.reference;
   byId('holder').textContent=r.name;

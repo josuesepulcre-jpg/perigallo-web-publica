@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 const source = readFileSync(new URL('../assets/js/admin-backoffice.js', import.meta.url), 'utf8');
 const ctx = vm.createContext({Intl, Date, URL, window: {location: {origin:'https://example.test', hostname:'example.test'}}, document:{addEventListener:()=>{},body:{getAttribute:()=> 'manual'}}});
 // Exercise the real closure functions without starting the browser UI or making API calls.
-vm.runInContext(source.replace('  initTicketShare();', `  globalThis.sales = {isFiscalOrder, billingOrderRow, isClosedOrder, isDoorPaymentPending, isExpiredReservation, isPendingReservation, isSoldOrder, canOpenPayment, salesOrderMatches, orderOrigin, orderNotes, orderContactUrl, orderActions, renderOrdersRows, reservationDateText, eventCard}; state.session = {role:'admin'}; return;\n  initTicketShare();`), ctx);
+vm.runInContext(source.replace('  initTicketShare();', `  globalThis.sales = {isFiscalOrder, billingOrderRow, isClosedOrder, isDoorPaymentPending, isExpiredReservation, isPendingReservation, isSoldOrder, canOpenPayment, salesOrderMatches, orderOrigin, orderNotes, orderContactUrl, orderActions, renderOrdersRows, renderCalendarBookings, reservationDateText, eventCard}; state.session = {role:'admin'}; return;\n  initTicketShare();`), ctx);
 vm.runInContext(readFileSync(new URL('../assets/js/admin-reservations.js', import.meta.url), 'utf8'), ctx);
 const s = ctx.sales;
 const pending = {id:1, name:'Cliente de prueba', status:'pending', payment_status:'pending', sales_channel:'manual_card', public_token:'test-token', phone:'+34 600 000 000', reservation_expires_at:'2099-12-25 14:00:00', cash_payment_notes:'[season-op:test-operation][request:abc] Mesa junto a la ventana', total_cents:13000, ticket_quantity:2};
@@ -121,4 +121,12 @@ test('un enlace desactivado se puede sustituir sin ofrecer el pago mientras se v
  data.links.push(next);
  assert.equal(ui.availableForLink(data),0);
  assert.match(ui.whatsAppMessage(data,next),/solo permitirá pagar cuando se confirme que no hubo cargo/);
+});
+
+test('las listas de ventas y calendario muestran la hora indicada en la reserva',()=>{
+ const order={...pending,is_reservation:true,sales_channel:'reservation',reservation_time:'14:45',occupancy_status:'confirmed'};
+ for(const render of [s.renderOrdersRows,s.renderCalendarBookings]){
+  assert.match(render([order]),/Hora de la reserva <time>14:45/);
+  assert.doesNotMatch(render([{...order,reservation_time:null}]),/Hora de la reserva/);
+ }
 });

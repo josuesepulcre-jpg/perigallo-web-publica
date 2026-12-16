@@ -80,3 +80,12 @@ test('all transactional experience cards and menus share one reservation entry p
  }
  for(const plan of ['navidad','hora','nuevo']){const html=c.actions(plan);assert.equal((html.match(/<a /g)||[]).length,1);assert.match(html,new RegExp(`plan=${plan}&amp;mode=reserve`));assert.doesNotMatch(html,/Comprar y pagar/);}
 });
+
+test('Año Nuevo incluye las bebidas de adultos y especifica las del menú infantil',async()=>{
+ for(const mode of ['pay','reserve']){
+  const {html}=await checkout(mode,true,'nuevo');
+  assert.match(html.innerHTML,/El menú de adultos incluye agua, refrescos, cerveza y vino/);
+  assert.match(html.innerHTML,/El menú infantil incluye agua y refrescos/);
+  assert.doesNotMatch(html.innerHTML,/bebidas[^<]*aparte/i);
+ }
+});

@@ -4,6 +4,14 @@ En Administración → Reservas y ventas, «Nueva reserva» crea una reserva sin
 
 Se reutilizan `ticket_orders`, `ticket_order_items`, el aforo y las entradas existentes. El nuevo canal `reservation` distingue estas fichas de la venta web, efectivo y enlaces manuales anteriores, que mantienen sus flujos. No se crea un inventario paralelo. Las reservas confirmadas asignan plazas aunque no se hayan cobrado; las temporales usan su fecha límite. El QR de las nuevas reservas se habilita al completar el total. Aumentar plazas deja el nuevo saldo pendiente y solo añade los QR que falten al completarlo; reducirlas cancela los sobrantes no utilizados. Se conservan pagos e historial.
 
+## Hora de la reserva y pagos en efectivo
+
+La migración 036 añade dos campos opcionales. Hay que aplicarla antes de activar la nueva versión. Las reservas y los pagos anteriores conservan sus datos.
+
+La hora de la reserva se indica al crear o editar la ficha. Se guarda como hora local del evento, en formato de 24 horas. Dejarla en blanco la borra. Si una aplicación anterior omite el campo al editar, se conserva la hora existente. La fecha límite de pago se gestiona por separado.
+
+En «Registrar pago manual», al elegir efectivo se puede mantener «Pago en efectivo» o indicar «Señal» o «Adelanto». El concepto identifica ese movimiento en el historial, el justificante y el mensaje de WhatsApp que prepara el operador. Los tres se descuentan del saldo del mismo modo. El envío del justificante sigue siendo manual.
+
 ## Cobros y enlaces
 
 Registrar pago manual admite efectivo, tarjeta presencial, transferencia y otros métodos. Tarjeta presencial registra un cobro ya efectuado en un TPV externo; no ejecuta cargos. Fecha, referencia, notas y operador quedan registrados. Solo la cuenta propietaria puede modificar precios o registrar devoluciones. Una devolución exige confirmar que ya se ha realizado fuera de esta aplicación. Cancelar una reserva libera sus plazas y no devuelve dinero automáticamente.
