@@ -6,14 +6,14 @@ const PLANS=[
  {id:'navidad',date:'25 DE DICIEMBRE · NAVIDAD',title:'A la mesa.<br>Y un rato más.',name:'El día de Navidad',description:'Una comida de Navidad con nuestro puchero, menú infantil y la actuación de Verónica Romero con «Contigo en Navidad» después de comer.',price:'65 €',note:'Por persona · IVA y bebidas incluidos',cover:'navidad-25-portada',action:'Ver los menús',menus:['navidad-25-menu','navidad-25-infantil'],default:'show'},
  {id:'hora',date:'31 DE DICIEMBRE · HORA CERO',title:'Siete países.<br>Un Año Nuevo.',name:'Tardevieja · Hora Cero',description:'Australia, Japón, China, Vietnam, India, Rusia y España. El viaje acaba a medianoche con las campanadas, el brindis y las uvas.',price:'120 €',note:'Por persona · IVA incluido · Plazas limitadas',cover:'hora-cero-01',action:'Descubrir el recorrido',menus:[],default:'route'},
  {id:'nuevo',date:'1 DE ENERO · AÑO NUEVO',title:'La primera<br>mesa del año.',name:'El día de Año Nuevo',description:'Marisco, entrantes, principal a elegir y flan de turrón. Empezamos 2027 alrededor de la mesa, también con los peques.',price:'50 €',note:'Por persona · IVA y bebidas incluidos · Agua, refrescos, cerveza y vino',cover:'ano-nuevo-portada',action:'Ver los menús',menus:['ano-nuevo-menu','ano-nuevo-infantil'],default:'ano-nuevo-menu'},
- {id:'reyes',date:'6 DE ENERO · REYES',title:'El día<br>de Reyes.',name:'El día de Reyes',description:'Cuatro entrantes, un principal a elegir y flan de turrón de Xixona. Os esperamos a las 13:30, 14:00 o 14:30.',price:'45 €',note:'Menú único · Bebida e IVA incluidos',image:'assets/temporada-reyes.jpg',action:'Ver el menú',menus:['reyes-menu'],default:'reyes-menu'}
+ {id:'reyes',date:'6 DE ENERO · REYES',title:'El día<br>de Reyes.',name:'El día de Reyes',description:'Cuatro entrantes, un principal a elegir y flan de turrón de Xixona. Os esperamos a las 13:30, 14:00 o 14:30.',price:'45 €',note:'Menú único · Bebida e IVA incluidos',action:'Ver el menú',menus:['reyes-menu'],default:'reyes-menu'}
 ];
 const sceneDescriptions = {
  degustacion: 'Aperitivos de Perigallo presentados en platos individuales',
  diciembre: 'Mesa para compartir con lino verde, mandarinas y velas encendidas',
  navidad: 'Sopera de consomé sobre lino granate en la mesa de Navidad',
  hora: 'Imagen de Hora Cero con una flor luminosa y una copa junto al lago',
- reyes: 'Burrata sobre carpaccio de tomate con tapenade',
+ reyes: 'Roscón de Reyes con naranja confitada, almendras y una corona dorada',
  nuevo: 'Dos copas de brindis sobre lino marfil a la luz de la mañana'
 };
 // Reservations use the production event backend.

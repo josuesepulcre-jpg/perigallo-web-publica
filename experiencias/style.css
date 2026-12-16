@@ -88,6 +88,8 @@ dialog{border:0;padding:0;background:var(--paper);color:var(--ink);width:min(126
 [data-plan="navidad"] .plan-art img, #reader-photo[data-scene="navidad"] {object-position:50% 37%}
 [data-plan="hora"] .plan-art img, #reader-photo[data-scene="hora"] {object-position:88% 48%}
 [data-plan="nuevo"] .plan-art img, #reader-photo[data-scene="nuevo"] {object-position:50% 22%}
+[data-plan="reyes"] .plan-art img {object-position:50% 33%}
+#reader-photo[data-scene="reyes"] {object-position:50% 40%}
 @media(max-width:740px){
  .season-photo{object-position:72% 50%}
  #reader-photo[data-scene="nuevo"]{object-position:50% 18%}
