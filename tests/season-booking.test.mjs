@@ -69,7 +69,8 @@ test('all transactional experience cards and menus share one reservation entry p
  for(const [plan, menu, selected] of [
   ['diciembre',undefined,null],['diciembre','navidad-02','perigallo-raices'],
   ['diciembre','navidad-03','perigallo-mesa'],['diciembre','navidad-04','perigallo-brindis'],
-  ['degustacion',undefined,'perigallo-degustacion']
+  ['degustacion',undefined,'perigallo-degustacion'],
+  ['reyes',undefined,'perigallo-reyes-2027'],['reyes','reyes-menu','perigallo-reyes-2027']
  ]){
   const html=c.actions(plan,menu);
   const url=new URL(html.match(/href="([^"]+)"/)[1].replaceAll('&amp;','&'));

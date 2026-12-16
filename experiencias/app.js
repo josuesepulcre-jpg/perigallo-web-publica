@@ -5,13 +5,15 @@ const PLANS=[
  {id:'degustacion',period:'diciembre',date:'DICIEMBRE · VIERNES, SÁBADOS Y DOMINGOS',title:'Una experiencia<br>gastronómica.',name:'Menú degustación',description:'Una experiencia gastronómica para mesas de hasta seis personas. En diciembre, al mediodía. Consulta los días abiertos en el calendario.',price:'38 €',note:'Por persona · IVA incluido · Bebidas aparte',image:'assets/temporada-degustacion.webp',cover:'navidad-01',action:'Descubrir el menú degustación',menus:['navidad-individual'],default:'navidad-individual'},
  {id:'navidad',date:'25 DE DICIEMBRE · NAVIDAD',title:'A la mesa.<br>Y un rato más.',name:'El día de Navidad',description:'Una comida de Navidad con nuestro puchero, menú infantil y la actuación de Verónica Romero con «Contigo en Navidad» después de comer.',price:'65 €',note:'Por persona · IVA y bebidas incluidos',cover:'navidad-25-portada',action:'Ver los menús',menus:['navidad-25-menu','navidad-25-infantil'],default:'show'},
  {id:'hora',date:'31 DE DICIEMBRE · HORA CERO',title:'Siete países.<br>Un Año Nuevo.',name:'Tardevieja · Hora Cero',description:'Australia, Japón, China, Vietnam, India, Rusia y España. El viaje acaba a medianoche con las campanadas, el brindis y las uvas.',price:'120 €',note:'Por persona · IVA incluido · Plazas limitadas',cover:'hora-cero-01',action:'Descubrir el recorrido',menus:[],default:'route'},
- {id:'nuevo',date:'1 DE ENERO · AÑO NUEVO',title:'La primera<br>mesa del año.',name:'El día de Año Nuevo',description:'Marisco, entrantes, principal a elegir y flan de turrón. Empezamos 2027 alrededor de la mesa, también con los peques.',price:'50 €',note:'Por persona · IVA y bebidas incluidos · Agua, refrescos, cerveza y vino',cover:'ano-nuevo-portada',action:'Ver los menús',menus:['ano-nuevo-menu','ano-nuevo-infantil'],default:'ano-nuevo-menu'}
+ {id:'nuevo',date:'1 DE ENERO · AÑO NUEVO',title:'La primera<br>mesa del año.',name:'El día de Año Nuevo',description:'Marisco, entrantes, principal a elegir y flan de turrón. Empezamos 2027 alrededor de la mesa, también con los peques.',price:'50 €',note:'Por persona · IVA y bebidas incluidos · Agua, refrescos, cerveza y vino',cover:'ano-nuevo-portada',action:'Ver los menús',menus:['ano-nuevo-menu','ano-nuevo-infantil'],default:'ano-nuevo-menu'},
+ {id:'reyes',date:'6 DE ENERO · REYES',title:'El día<br>de Reyes.',name:'El día de Reyes',description:'Cuatro entrantes, un principal a elegir y flan de turrón de Xixona. Os esperamos a las 13:30, 14:00 o 14:30.',price:'45 €',note:'Menú único · Bebida e IVA incluidos',image:'assets/temporada-reyes.jpg',action:'Ver el menú',menus:['reyes-menu'],default:'reyes-menu'}
 ];
 const sceneDescriptions = {
  degustacion: 'Aperitivos de Perigallo presentados en platos individuales',
  diciembre: 'Mesa para compartir con lino verde, mandarinas y velas encendidas',
  navidad: 'Sopera de consomé sobre lino granate en la mesa de Navidad',
  hora: 'Imagen de Hora Cero con una flor luminosa y una copa junto al lago',
+ reyes: 'Burrata sobre carpaccio de tomate con tapenade',
  nuevo: 'Dos copas de brindis sobre lino marfil a la luz de la mañana'
 };
 // Reservations use the production event backend.
@@ -201,6 +203,7 @@ function bindGroupInquiry() {
 }
 
 function onlineBookingUrl(plan, menuId) {
+ if (plan === 'reyes') return 'https://reservas.perigallo.com/reservar?source=web&menu=perigallo-reyes-2027';
  if (!inquiryPlanIds.includes(plan)) {
   return bookingOrigin + '/entradas/reserva/?plan=' + encodeURIComponent(plan) + '&mode=reserve';
  }
@@ -263,7 +266,7 @@ function menuHTML(menu) {
  ${sections}
  <p class="allergy-note">Si tenéis alguna alergia, consultadnos al reservar.</p>
  ${reservationHTML(menu.id)}
- <div class="reader-tools"><a href="menus/${menu.id}.png${menu.id==='navidad-individual'?'?v=mediodia-20261108':menu.id==='ano-nuevo-menu'?'?v=bebidas-incluidas-20261109':['navidad-02','navidad-03','navidad-04'].includes(menu.id)?'?v=nombres-originales-20261109':''}" download>Descargar carta ↓</a><button data-print>Imprimir / guardar PDF ↗</button></div>
+ <div class="reader-tools"><a href="menus/${menu.id}.png${menu.id==='navidad-individual'?'?v=mediodia-20261108':menu.id==='ano-nuevo-menu'?'?v=bebidas-incluidas-20261109':['navidad-02','navidad-03','navidad-04'].includes(menu.id)?'?v=nombres-originales-20261109':''}" download>Descargar carta ↓</a> ${menu.id==='reyes-menu'?'<a href="menus/reyes-menu.pdf" download>Descargar PDF ↓</a>':'<button data-print>Imprimir / guardar PDF ↗</button>'}</div>
  </article>`;
 }
 function reservationHTML(menuId) {
@@ -328,6 +331,7 @@ function selectChoice(id) {
  $('#experience-book-online').href = onlineBookingUrl(activePlan.id, id);
  const index = select.selectedIndex;
  const count = select.options.length;
+ $('.spread-nav').style.display = count === 1 ? 'none' : '';
  $('#leaf-nav [data-book="prev"]').disabled = index === 0;
  $('#leaf-nav [data-book="next"]').disabled = index === count - 1;
  $('.book-counter').textContent = (index + 1) + ' / ' + count;
