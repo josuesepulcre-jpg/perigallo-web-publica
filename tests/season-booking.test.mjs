@@ -7,7 +7,7 @@ const source=readFileSync(new URL('../assets/js/season-booking.js',import.meta.u
 const plans={
  navidad:{title:'El día de Navidad',date:'2026-12-25',price:6500,child:2800},
  hora:{title:'Tardevieja · Hora Cero',date:'2026-12-31',price:12000,child:null},
- nuevo:{title:'El día de Año Nuevo',date:'2027-01-01',price:5000,child:2800}
+ nuevo:{title:'El día de Año Nuevo',date:'2027-01-01',price:5000,child:1800}
 };
 async function checkout(mode='reserve',valid=true,plan='navidad',christmasOpen=true){
  const listeners={},html={innerHTML:''},status={textContent:''},button={},aside={},sent=[],redirects=[];

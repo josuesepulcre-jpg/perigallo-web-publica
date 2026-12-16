@@ -266,7 +266,7 @@ function menuHTML(menu) {
  ${sections}
  <p class="allergy-note">Si tenéis alguna alergia, consultadnos al reservar.</p>
  ${reservationHTML(menu.id)}
- <div class="reader-tools"><a href="menus/${menu.id}.png${menu.id==='navidad-individual'?'?v=mediodia-20261108':menu.id==='ano-nuevo-menu'?'?v=bebidas-incluidas-20261109':['navidad-02','navidad-03','navidad-04'].includes(menu.id)?'?v=nombres-originales-20261109':''}" download>Descargar carta ↓</a> ${menu.id==='reyes-menu'?'<a href="menus/reyes-menu.pdf" download>Descargar PDF ↓</a>':'<button data-print>Imprimir / guardar PDF ↗</button>'}</div>
+ <div class="reader-tools"><a href="menus/${menu.id}.png${menu.id==='navidad-individual'?'?v=mediodia-20261108':menu.id==='ano-nuevo-menu'?'?v=bebidas-incluidas-20261109':menu.id==='ano-nuevo-infantil'?'?v=infantil-18-20261216':['navidad-02','navidad-03','navidad-04'].includes(menu.id)?'?v=nombres-originales-20261109':''}" download>Descargar carta ↓</a> ${menu.id==='reyes-menu'?'<a href="menus/reyes-menu.pdf" download>Descargar PDF ↓</a>':'<button data-print>Imprimir / guardar PDF ↗</button>'}</div>
  </article>`;
 }
 function reservationHTML(menuId) {
