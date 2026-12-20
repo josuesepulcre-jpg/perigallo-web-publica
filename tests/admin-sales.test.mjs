@@ -7,6 +7,7 @@ const ctx = vm.createContext({Intl, Date, URL, window: {location: {origin:'https
 // Exercise the real closure functions without starting the browser UI or making API calls.
 vm.runInContext(source.replace('  initTicketShare();', `  globalThis.sales = {isFiscalOrder, billingOrderRow, isClosedOrder, isDoorPaymentPending, isExpiredReservation, isPendingReservation, isSoldOrder, canOpenPayment, salesOrderMatches, orderOrigin, orderNotes, orderContactUrl, orderActions, renderOrdersRows, renderCalendarBookings, reservationDateText, eventCard}; state.session = {role:'admin'}; return;\n  initTicketShare();`), ctx);
 vm.runInContext(readFileSync(new URL('../assets/js/admin-reservations.js', import.meta.url), 'utf8'), ctx);
+ctx.location = ctx.window.location;
 const s = ctx.sales;
 const pending = {id:1, name:'Cliente de prueba', status:'pending', payment_status:'pending', sales_channel:'manual_card', public_token:'test-token', phone:'+34 600 000 000', reservation_expires_at:'2099-12-25 14:00:00', cash_payment_notes:'[season-op:test-operation][request:abc] Mesa junto a la ventana', total_cents:13000, ticket_quantity:2};
 const paid = {...pending, status:'paid', payment_status:'paid'};
@@ -129,4 +130,28 @@ test('las listas de ventas y calendario muestran la hora indicada en la reserva'
   assert.match(render([order]),/Hora de la reserva <time>14:45/);
   assert.doesNotMatch(render([{...order,reservation_time:null}]),/Hora de la reserva/);
  }
+});
+
+test('el desglose infantil y la edición directa están disponibles desde los listados',()=>{
+ const ui=ctx.window.PerigalloReservations;
+ const order={...pending,is_reservation:true,sales_channel:'reservation',child_quantity:1,occupancy_status:'confirmed'};
+ for(const render of [s.renderOrdersRows,s.renderCalendarBookings,ui.table]){
+  const html=render([order]);
+  assert.match(html,/1 menú infantil/);
+  assert.match(html,/data-reservation-edit="1"/);
+  assert.doesNotMatch(render([{...order,child_quantity:0,occupancy_status:'cancelled'}]),/menú infantil|data-reservation-edit/);
+ }
+ assert.match(ui.table([{...order,child_quantity:2}]),/2 menús infantiles/);
+});
+
+test('una invitación conserva sus plazas sin computarse como cobro y WhatsApp agrupa los precios',()=>{
+ const ui=ctx.window.PerigalloReservations;
+ const order={...paid,is_reservation:true,sales_channel:'reservation',ticket_quantity:3,child_quantity:1,total_cents:0,paid_cents:0,economic_status:'paid',occupancy_status:'confirmed'};
+ assert.match(ui.pill(order),/Invitación/);
+ const cards=ui.summary([order],s);
+ assert.match(cards,/2 adultos · 1 niño/);
+ assert.match(cards,/Reservas pagadas<\/span><strong>0/);
+ assert.match(cards,/Reservas de invitación<\/span><strong>1/);
+ const items=['Adulto','Adulto','Menú infantil'].map(ticket_type_name=>({ticket_type_name,quantity:1}));
+ assert.match(ui.whatsAppMessage({order,items}),/2 × Adulto, 1 × Menú infantil/);
 });

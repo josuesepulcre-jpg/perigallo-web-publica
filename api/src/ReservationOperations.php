@@ -128,55 +128,130 @@ trait ReservationOperations
         return [$first,$last,trim($first.' '.$last),$email,$phone];
     }
 
-    private function reservationPrice(array $type,array $data,bool $canEditPrice,?int $oldPrice=null): array
+    // Hora Cero has one shared quota. The private menu does not create a
+    // public tariff or give the event a second pool of seats.
+    private function reservationChildType(): ?int
+    {
+        $catalog=json_decode(file_get_contents(__DIR__.'/season-catalog.json'),true,512,JSON_THROW_ON_ERROR);
+        $q=$this->pdo->prepare('SELECT t.id,t.name FROM ticket_types t JOIN events e ON e.id=t.event_id
+            WHERE e.slug=? AND t.active=1 AND t.status NOT IN ("draft","archived") ORDER BY t.sort_order,t.id');
+        $q->execute([$catalog['plans']['hora']['slug']]);
+        $types=$q->fetchAll();
+        foreach($types as $type)if(preg_match('/infantil/iu',$type['name']))return null;
+        return isset($types[0])?(int)$types[0]['id']:null;
+    }
+
+    public function adminReservationMeta(): array
+    {
+        return $this->adminCashOrderMeta()+['shared_child_type_id'=>$this->reservationChildType()];
+    }
+
+    private function reservationUnitCents(mixed $value): int
+    {
+        if(!(is_string($value)||is_int($value)||is_float($value))||!preg_match('/^\d{1,7}(?:[.,]\d{1,2})?$/D',trim((string)$value))){
+            throw new InvalidArgumentException('Indica el precio por persona con un máximo de dos decimales. Usa 0 para una invitación.');
+        }
+        return $this->cashDiscountCents($value);
+    }
+
+    private function reservationPrice(array $type,?int $requested,bool $canEditPrice,?int $oldPrice): array
     {
         $base=(int)$type['price_cents'];$taxRate=(float)($type['tax_rate']??0);$fee=(int)($type['fee_cents']??0);$tax=(int)round($base*$taxRate/100);$reference=$base+$tax+$fee;
-        $price=$oldPrice??$reference;
-        if(array_key_exists('unit_price_euros',$data)){$requested=$this->cashDiscountCents($data['unit_price_euros']);if($requested!==$price&&!$canEditPrice)throw new RuntimeException('Solo la cuenta propietaria puede ajustar el precio.',403);$price=$requested;}
+        $price=$requested??$oldPrice??$reference;
+        if(!$canEditPrice&&$price!==($oldPrice??$reference))throw new RuntimeException('Solo la cuenta propietaria puede ajustar el precio.',403);
+        if($price===0)return [0,0,0,$taxRate,0,$reference];
         if($price<$fee||$price>100000000)throw new InvalidArgumentException('El precio por persona no es válido.');
         if($price!==$reference){$base=(int)round(($price-$fee)*100/(100+$taxRate));$tax=$price-$fee-$base;}
         return [$price,$base,$tax,$taxRate,$fee,$reference];
     }
 
-    /** One line per enabled menu; legacy single-tariff requests remain supported. */
+    /** Old clients use one line per ticket type. New ones identify each price
+     * group by its order item, independently of the shared inventory ID. */
     private function reservationRequestedItems(array $data): array
     {
         $items=$data['items']??[['ticket_type_id'=>$data['ticket_type_id']??0,'quantity'=>$data['quantity']??0]+(array_key_exists('unit_price_euros',$data)?['unit_price_euros'=>$data['unit_price_euros']]:[])];
-        if(!is_array($items)||!$items||count($items)>100)throw new InvalidArgumentException('Añade al menos un menú a la reserva.');
-        $out=[];$total=0;
+        if(!is_array($items)||!$items||count($items)>100)throw new InvalidArgumentException('Indica entre 1 y 100 grupos de precios.');
+        $out=[];$total=0;$keyed=isset(reset($items)['line_key']);
         foreach($items as $item){
             if(!is_array($item))throw new InvalidArgumentException('El desglose de menús no es válido.');
             $type=filter_var($item['ticket_type_id']??0,FILTER_VALIDATE_INT);$qty=filter_var($item['quantity']??0,FILTER_VALIDATE_INT);
-            if(!$type||$type<1||!$qty||$qty<1||$qty>5000||isset($out[$type]))throw new InvalidArgumentException('Revisa las tarifas y cantidades de los menús.');
-            $out[$type]=['ticket_type_id'=>$type,'quantity'=>$qty]+(array_key_exists('unit_price_euros',$item)?['unit_price_euros'=>$item['unit_price_euros']]:[]);$total+=$qty;
+            $key=$item['line_key']??$type;
+            if($keyed!==isset($item['line_key'])||($keyed&&(!is_string($key)||!preg_match('/^(item|new)-[1-9][0-9]{0,18}$/D',$key)))){
+                throw new InvalidArgumentException('Revisa los grupos de precios de la reserva.');
+            }
+            if(!$type||$type<1||!$qty||$qty<1||$qty>5000||isset($out[$key]))throw new InvalidArgumentException('Revisa las tarifas y cantidades de los menús.');
+            $out[$key]=['ticket_type_id'=>$type,'quantity'=>$qty];
+            if($keyed)$out[$key]['line_key']=$key;
+            if(($item['child_menu']??false)===true)$out[$key]['child_menu']=true;
+            if(array_key_exists('unit_price_euros',$item))$out[$key]['unit_price_euros']=$item['unit_price_euros'];
+            $total+=$qty;
         }
         if($total>5000)throw new InvalidArgumentException('Indica entre 1 y 5000 personas en total.');
-        ksort($out);return array_values($out);
+        if(!$keyed)ksort($out);
+        return array_values($out);
     }
 
     private function reservationMenuLines(int $eventId,array $requested,bool $canEditPrice,array $oldItems=[],bool $wasActive=false,string $mode='standard'): array
     {
-        $oldByType=[];foreach($oldItems as $item)$oldByType[(int)$item['ticket_type_id']]=$item;
-        $lines=[];
+        $keyed=isset($requested[0]['line_key']);
+        $oldByKey=[];$held=[];$needed=[];
+        foreach($oldItems as $old){
+            if(!(int)$old['quantity'])continue;
+            $typeId=(int)$old['ticket_type_id'];
+            $key=$keyed?'item-'.$old['id']:$typeId;
+            if(isset($oldByKey[$key]))throw new RuntimeException('Actualiza la página para conservar todos los precios de esta reserva.',409);
+            $oldByKey[$key]=$old;
+            if($wasActive)$held[$typeId]=($held[$typeId]??0)+(int)$old['quantity'];
+        }
         foreach($requested as $item){
-            $typeId=$item['ticket_type_id'];$old=$oldByType[$typeId]??null;
-            $q=$this->pdo->prepare('SELECT * FROM ticket_types WHERE id=? AND event_id=? FOR UPDATE');$q->execute([$typeId,$eventId]);$type=$q->fetch();
+            $typeId=$item['ticket_type_id'];
+            $needed[$typeId]=($needed[$typeId]??0)+$item['quantity'];
+        }
+        // Check the combined quantity once per type, including every free seat.
+        ksort($needed);$types=[];
+        $q=$this->pdo->prepare('SELECT * FROM ticket_types WHERE id=? AND event_id=? FOR UPDATE');
+        foreach($needed as $typeId=>$quantity){
+            $q->execute([$typeId,$eventId]);$type=$q->fetch();
             if(!$type)throw new InvalidArgumentException('El menú no pertenece a este evento.');
+            $types[$typeId]=$type;
+            $extra=$quantity-($held[$typeId]??0);
+            if($extra>0){
+                $available=$mode==='manual_reserve'?$this->manualReserveAvailableForType($type):$this->standardAvailableForType($type);
+                if($extra>$available)throw new RuntimeException('No hay suficientes plazas para '.$type['name'].' en el cupo seleccionado.',409);
+            }
+        }
+        $lines=[];$sharedChild=null;
+        foreach($requested as $item){
+            $typeId=$item['ticket_type_id'];$type=$types[$typeId];
+            $key=$item['line_key']??$typeId;
+            $old=$oldByKey[$key]??null;
+            if(($keyed&&str_starts_with($key,'item-')&&!$old)||($old&&(int)$old['ticket_type_id']!==$typeId)){
+                throw new InvalidArgumentException('Este grupo de precios no corresponde a la reserva.');
+            }
             $enabled=!empty($type['active'])&&!in_array($type['status'],['draft','archived'],true);
             if(!$enabled&&(!$old||$item['quantity']>(int)$old['quantity']))throw new InvalidArgumentException('El menú '.$type['name'].' no está activo para este evento.');
+            $name=$old['ticket_type_name']??$type['name'];
+            if(!empty($item['child_menu'])){
+                $sharedChild??=$this->reservationChildType();
+                if(!$keyed||$sharedChild!==$typeId||($old&&$name!=='Menú infantil'))throw new InvalidArgumentException('El menú infantil no está disponible para esta tarifa.');
+                if(!$old&&!$canEditPrice)throw new RuntimeException('Solo la cuenta propietaria puede fijar el precio infantil.',403);
+                if(!isset($item['unit_price_euros']))throw new InvalidArgumentException('Indica el precio del menú infantil.');
+                $name='Menú infantil';
+            }
+            $privateChild=$name==='Menú infantil'&&!preg_match('/infantil/iu',$type['name']);
             $price=$old?(int)$old['unit_price_cents']:null;
-            $requestedPrice=array_key_exists('unit_price_euros',$item)?$this->cashDiscountCents($item['unit_price_euros']):$price;
+            $requestedPrice=array_key_exists('unit_price_euros',$item)?$this->reservationUnitCents($item['unit_price_euros']):$price;
             if($old&&$requestedPrice===$price){
                 [$base,$tax,$rate,$fee,$reference]=[$old['unit_base_cents'],$old['unit_tax_cents'],$old['tax_rate'],$old['unit_fee_cents'],$old['reference_unit_price_cents']];
+                if(!$canEditPrice&&$item['quantity']>(int)$old['quantity']&&($privateChild||$price!==(int)$reference)){
+                    throw new RuntimeException('Solo la cuenta propietaria puede añadir plazas con precio personalizado.',403);
+                }
             }else{
-                [$price,$base,$tax,$rate,$fee,$reference]=$this->reservationPrice($type,$item,$canEditPrice,$price);
+                [$price,$base,$tax,$rate,$fee,$reference]=$this->reservationPrice($type,$requestedPrice,$canEditPrice,$price);
             }
-            $own=$wasActive&&$old?(int)$old['quantity']:0;
-            if($item['quantity']>$own){
-                $available=$mode==='manual_reserve'?$this->manualReserveAvailableForType($type):$this->standardAvailableForType($type);
-                if($item['quantity']>$available+$own)throw new RuntimeException('No hay suficientes plazas para '.$type['name'].' en el cupo seleccionado.',409);
-            }
-            $lines[]=['type'=>$type,'quantity'=>$item['quantity'],'price'=>$price,'base'=>$base,'tax'=>$tax,'rate'=>$rate,'fee'=>$fee,'reference'=>$reference,'total'=>$price*$item['quantity'],'old'=>$old];
+            // There is no published child price to use as a comparison.
+            if($privateChild)$reference=$price;
+            $lines[]=['key'=>$key,'name'=>$name,'type'=>$type,'quantity'=>$item['quantity'],'price'=>$price,'base'=>$base,'tax'=>$tax,'rate'=>$rate,'fee'=>$fee,'reference'=>$reference,'total'=>$price*$item['quantity'],'old'=>$old];
         }
         return $lines;
     }
@@ -206,7 +281,7 @@ trait ReservationOperations
             $this->lockEventPlaces($eventId,$requested);$lines=$this->reservationMenuLines($eventId,$requested,$canEditPrice,[],false,$mode);$total=array_sum(array_column($lines,'total'));if($total>2000000000)throw new InvalidArgumentException('El importe de la reserva es demasiado alto.');
             $q=$this->pdo->prepare('INSERT INTO ticket_orders (public_token,redsys_order,first_name,last_name,name,email,phone,subtotal_cents,total_cents,currency,status,order_status,payment_status,delivery_status,sales_channel,inventory_mode,cash_payment_status,cash_payment_notes,reservation_expires_at,reservation_time,reservation_request_id,reservation_request_hash,reservation_revision,is_test,environment,holded_status,holded_excluded,holded_exclusion_reason,created_at,updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,"pending",?,"pending","pending","reservation",?,"not_applicable",?,?,?,?,?,1,?, ?,"not_required",1,"reservation_unpaid",NOW(),NOW())');
             $q->execute([public_token(),$this->nextRedsysOrder(),...$contact,$total,$total,env_value('REDSYS_CURRENCY','978'),$occupancy==='confirmed'?'confirmed':'pending_payment',$mode,$notes?:null,$expiry,$time,$key,$hash,!empty($event['is_test'])?1:0,!empty($event['is_test'])?'sandbox':'production']);$id=(int)$this->pdo->lastInsertId();
-            foreach($lines as $l)$this->insertOrderItem($id,$eventId,(int)$l['type']['id'],$l['type']['name'],$l['quantity'],$l['price'],$l['base'],$l['tax'],$l['rate'],$l['fee'],$l['reference'],$l['total'],null);
+            foreach($lines as $l)$this->insertOrderItem($id,$eventId,(int)$l['type']['id'],$l['name'],$l['quantity'],$l['price'],$l['base'],$l['tax'],$l['rate'],$l['fee'],$l['reference'],$l['total'],null);
             $this->reservationAudit($actor,'reservation_created',$id,['event_id'=>$eventId,'quantity'=>$qty,'items'=>$requested,'total_cents'=>$total,'occupancy_status'=>$occupancy,'reservation_time'=>$time,'request_id'=>$key]);
             if($total===0)$this->reservationSync($id);
             return $id;
@@ -244,6 +319,7 @@ trait ReservationOperations
             if($token!==null)$payment['receipt_url']=app_base_url().'/entradas/justificante/#'.$token;
         }
         unset($payment);
+        $o['child_quantity']=array_sum(array_map(fn($i)=>preg_match('/infantil/iu',$i['ticket_type_name'])?(int)$i['quantity']:0,$items));
         return ['order'=>$o,'items'=>$items,'attendees'=>$this->reservationAttendees($id),'payments'=>$payments,'links'=>$links,'history'=>$q->fetchAll(),'withdrawn_cents'=>$withdrawn,'processing_cents'=>$this->reservationHolds($id)];
     }
 
@@ -289,7 +365,7 @@ trait ReservationOperations
 
     private function reservationAttendees(int $id): array
     {
-        $q=$this->pdo->prepare('SELECT a.id, i.ticket_type_id, a.ticket_sequence, a.attendee_name
+        $q=$this->pdo->prepare('SELECT a.id, a.order_item_id, i.ticket_type_id, a.ticket_sequence, a.attendee_name
             FROM ticket_attendees a JOIN ticket_order_items i ON i.id=a.order_item_id
             WHERE a.order_id=? AND a.ticket_sequence<=i.quantity ORDER BY i.id,a.ticket_sequence');
         $q->execute([$id]);
@@ -302,8 +378,8 @@ trait ReservationOperations
         if(!array_key_exists('people',$data))return [];
         if(!is_array($data['people']))throw new InvalidArgumentException('Revisa la lista de personas.');
         $people=[];
-        foreach($data['people'] as $type=>$rows){
-            if(!isset($after[$type])||!is_array($rows)||!array_is_list($rows)||count($rows)!==$after[$type][0]){
+        foreach($data['people'] as $key=>$rows){
+            if(!isset($after[$key])||!is_array($rows)||!array_is_list($rows)||count($rows)!==$after[$key][0]){
                 throw new InvalidArgumentException('La lista de personas debe coincidir con las plazas de cada menú.');
             }
             $last=0;
@@ -315,12 +391,12 @@ trait ReservationOperations
                 $position=$row['position'];
                 if($position===null){
                     $newPlace=true;
-                }elseif($newPlace||!is_int($position)||$position<=$last||$position>($before[$type][0]??0)){
+                }elseif($newPlace||!is_int($position)||$position<=$last||$position>($before[$key][0]??0)){
                     throw new InvalidArgumentException('Una de las plazas ya no coincide con la reserva.');
                 }else{
                     $last=$position;
                 }
-                $people[$type][]=['position'=>$position,'name'=>clean_string($row['name'],190)];
+                $people[$key][]=['position'=>$position,'name'=>clean_string($row['name'],190)];
             }
         }
         return $people;
@@ -681,14 +757,19 @@ trait ReservationOperations
             $q=$this->pdo->prepare('SELECT * FROM ticket_order_items WHERE order_id=? ORDER BY id FOR UPDATE');
             $q->execute([$id]);
             $items=$q->fetchAll();
-            $before=[];
-            foreach($items as $i)if((int)$i['quantity']>0)$before[(int)$i['ticket_type_id']]=[(int)$i['quantity'],(int)$i['unit_price_cents']];
-            ksort($before);
+            $activeItems=array_filter($items,fn($i)=>(int)$i['quantity']>0);
             if(!array_key_exists('items',$data)){
-                if(count($before)!==1)throw new RuntimeException('Conserva el desglose de todos los menús de esta reserva.',409);
-                $data['ticket_type_id']??=array_key_first($before);
+                if(count($activeItems)!==1)throw new RuntimeException('Conserva el desglose de todos los menús de esta reserva.',409);
+                $data['ticket_type_id']??=reset($activeItems)['ticket_type_id'];
             }
             $requested=$this->reservationRequestedItems($data);
+            $keyed=isset($requested[0]['line_key']);
+            $before=[];
+            foreach($activeItems as $i){
+                $key=$keyed?'item-'.$i['id']:(int)$i['ticket_type_id'];
+                $before[$key]=[(int)$i['quantity'],(int)$i['unit_price_cents']];
+            }
+            ksort($before);
             $qty=array_sum(array_column($requested,'quantity'));
             $oldQty=array_sum(array_column($items,'quantity'));
             $wasActive=$this->reservationActive($o);
@@ -706,12 +787,13 @@ trait ReservationOperations
             $expiry=trim((string)($data['reservation_expires_at']??''));
             $expiry=$expiry!==''?$this->cashReservationExpiry($expiry):($occupancy==='pending'?$this->cashReservationExpiry(''):null);
             $after=[];
-            foreach($lines as $l)$after[(int)$l['type']['id']]=[$l['quantity'],$l['price']];
+            foreach($lines as $l)$after[$l['key']]=[$l['quantity'],$l['price']];
+            ksort($after);
             $people=$this->reservationPeople($data,$before,$after);
             $financialChange=$before!==$after;
             $replacedPeople=false;
-            foreach($people as $type=>$rows){
-                if(count(array_filter(array_column($rows,'position')))<min($before[$type][0]??0,$after[$type][0]))$replacedPeople=true;
+            foreach($people as $key=>$rows){
+                if(count(array_filter(array_column($rows,'position')))<min($before[$key][0]??0,$after[$key][0]))$replacedPeople=true;
             }
             $validityChange=$expiry!==$o['reservation_expires_at']||$orderStatus!==$o['order_status']||!$wasActive;
             if($financialChange||$validityChange||$replacedPeople){
@@ -731,22 +813,22 @@ trait ReservationOperations
 
             $attendees=[];
             if($people||$financialChange){
-                foreach($this->reservationAttendees($id) as $a)$attendees[$a['ticket_type_id']][(int)$a['ticket_sequence']]=$a;
+                foreach($this->reservationAttendees($id) as $a)$attendees[$keyed?'item-'.$a['order_item_id']:$a['ticket_type_id']][(int)$a['ticket_sequence']]=$a;
             }
             // Preserve the tickets of retained guests. Removed menus keep their order item for history.
-            foreach($items as $item){
-                $type=(int)$item['ticket_type_id'];
-                $newQty=$after[$type][0]??0;
+            foreach($activeItems as $item){
+                $key=$keyed?'item-'.$item['id']:(int)$item['ticket_type_id'];
+                $newQty=$after[$key][0]??0;
                 $oldItemQty=(int)$item['quantity'];
-                $rows=$people[$type]??[];
-                $named=$attendees[$type]??[];
-                if(!isset($people[$type])&&$newQty<$oldItemQty){
+                $rows=$people[$key]??[];
+                $named=$attendees[$key]??[];
+                if(!isset($people[$key])&&$newQty<$oldItemQty){
                     for($position=1;$position<=$newQty;$position++){
                         $rows[]=['position'=>$position,'name'=>$named[$position]['attendee_name']??''];
                     }
                 }
                 $seatsRemoved=count(array_filter(array_column($rows,'position')))<$oldItemQty;
-                if(isset($people[$type])||$newQty<$oldItemQty)$this->reservationUpdatePeople($id,(int)$item['id'],$rows,$named,$seatsRemoved);
+                if(isset($people[$key])||$newQty<$oldItemQty)$this->reservationUpdatePeople($id,(int)$item['id'],$rows,$named,$seatsRemoved);
                 if(!$newQty&&$oldItemQty){
                     $this->pdo->prepare('UPDATE ticket_order_items SET quantity=0,total_cents=0,reference_total_cents=0 WHERE id=?')->execute([$item['id']]);
                 }
@@ -754,13 +836,14 @@ trait ReservationOperations
             foreach($lines as $l){
                 $type=$l['type'];
                 $typeId=(int)$type['id'];
+                $key=$l['key'];
                 if($l['old']){
-                    if(($before[$typeId]??null)===$after[$typeId])continue;
+                    if(($before[$key]??null)===$after[$key])continue;
                     $this->pdo->prepare('UPDATE ticket_order_items SET ticket_type_name=?,quantity=?,unit_price_cents=?,unit_base_cents=?,unit_tax_cents=?,tax_rate=?,unit_fee_cents=?,reference_unit_price_cents=?,reference_total_cents=?,total_cents=? WHERE id=?')
                         ->execute([$l['old']['ticket_type_name'],$l['quantity'],$l['price'],$l['base'],$l['tax'],$l['rate'],$l['fee'],$l['reference'],$l['reference']===null?null:$l['reference']*$l['quantity'],$l['total'],$l['old']['id']]);
                 }else{
-                    $itemId=$this->insertOrderItem($id,$eventId,$typeId,$type['name'],$l['quantity'],$l['price'],$l['base'],$l['tax'],$l['rate'],$l['fee'],$l['reference'],$l['total'],null);
-                    if(isset($people[$typeId]))$this->reservationUpdatePeople($id,$itemId,$people[$typeId],[],false);
+                    $itemId=$this->insertOrderItem($id,$eventId,$typeId,$l['name'],$l['quantity'],$l['price'],$l['base'],$l['tax'],$l['rate'],$l['fee'],$l['reference'],$l['total'],null);
+                    if(isset($people[$key]))$this->reservationUpdatePeople($id,$itemId,$people[$key],[],false);
                 }
             }
 

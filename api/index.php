@@ -69,7 +69,7 @@ try {
     }
     if (preg_match('#^/admin/reservations(?:/(meta|[0-9]+)(?:/(payments|refunds|links|cancel)(?:/([0-9]+)/cancel)?)?)?$#',$path,$m)) {
         AdminAuth::require();header('Cache-Control: private, no-store');
-        if($method==='GET'&&($m[1]??'')==='meta') { json_response(['ok'=>true]+$ticketing()->adminCashOrderMeta()+['can_edit_price'=>!empty(AdminAuth::sessionPayload()['is_owner'])]);return; }
+        if($method==='GET'&&($m[1]??'')==='meta') { json_response(['ok'=>true]+$ticketing()->adminReservationMeta()+['can_edit_price'=>!empty(AdminAuth::sessionPayload()['is_owner'])]);return; }
         if($method==='GET'&&!empty($m[1])&&empty($m[2])) { json_response(['ok'=>true]+$ticketing()->adminReservationDetail((int)$m[1]));return; }
         AdminAuth::requireCsrf();$data=read_json_body();$id=(int)($m[1]??0);$action=$m[2]??'';$actor=AdminAuth::operatorName();
         if($method==='POST'&&!$id)$result=$ticketing()->adminCreateReservation($data,$actor,!empty(AdminAuth::sessionPayload()['is_owner']));
