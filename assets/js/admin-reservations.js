@@ -6,10 +6,15 @@ var economic={pending:'Pendiente de pago',partial:'Parcialmente pagada',paid:'Pa
 var occupancy={confirmed:'Confirmada',pending:'Por confirmar',expired:'Caducada',cancelled:'Cancelada'};
 var methods={cash:'Efectivo',card_present:'Tarjeta presencial',card_online:'Tarjeta online',bank_transfer:'Transferencia',other:'Otro método'};
 var linkStates={pending:'Pendiente',processing:'Pago en curso',paid:'Pagado',failed:'No completado',cancelled:'Cancelado',expired:'Caducado'};
-function pill(o){return '<span class="reservation-badge" data-state="'+esc(o.economic_status)+'">'+esc(economic[o.economic_status]||'Pendiente')+'</span>';}
-function actions(o){return '<div class="admin-order-actions">'+(o.reminder_link_ids?.length?'<span class="reservation-badge" data-state="pending">Recordatorio de WhatsApp listo</span>':'')+'<button type="button" class="text-action" data-reservation-open="'+Number(o.id)+'">Ver reserva y pagos</button></div>';}
+function childMenus(o){
+ var n=Number(o.child_quantity);
+ return n>0?'<small>'+n+(n===1?' menú infantil':' menús infantiles')+'</small>':'';
+}
+function invitation(o){return o.economic_status==='paid'&&Number(o.total_cents)===0;}
+function pill(o){return '<span class="reservation-badge" data-state="'+esc(o.economic_status)+'">'+esc(invitation(o)?'Invitación':economic[o.economic_status]||'Pendiente')+'</span>';}
+function actions(o){return '<div class="admin-order-actions">'+(o.reminder_link_ids?.length?'<span class="reservation-badge" data-state="pending">Recordatorio de WhatsApp listo</span>':'')+'<button type="button" class="text-action" data-reservation-open="'+Number(o.id)+'">Ver reserva y pagos</button>'+(o.occupancy_status==='cancelled'?'':'<button type="button" class="text-action" data-reservation-edit="'+Number(o.id)+'">Editar menús y precios</button>')+'</div>';}
 function table(rows){if(!rows.length)return '<div class="admin-empty"><strong>No hay reservas con estos filtros.</strong></div>';return '<div class="reservation-table-wrap"><table class="reservation-table"><thead><tr>'+['Cliente','Referencia','Personas','Total','Pagado','Pendiente','Estado','Acciones'].map(s=>'<th>'+s+'</th>').join('')+'</tr></thead><tbody>'+rows.map(o=>'<tr>'+[
- '<strong>'+esc(o.name)+'</strong><small>'+esc(o.phone)+'</small>',esc(o.redsys_order)+(o.reservation_time?'<small>Hora · '+esc(o.reservation_time)+'</small>':''),Number(o.ticket_quantity),money(o.total_cents),money(o.paid_cents),'<strong class="reservation-pending">'+money(o.outstanding_cents)+'</strong>',pill(o)+'<small>'+esc(occupancy[o.occupancy_status])+'</small>',actions(o)
+ '<strong>'+esc(o.name)+'</strong><small>'+esc(o.phone)+'</small>',esc(o.redsys_order)+(o.reservation_time?'<small>Hora · '+esc(o.reservation_time)+'</small>':''),Number(o.ticket_quantity)+childMenus(o),money(o.total_cents),money(o.paid_cents),'<strong class="reservation-pending">'+money(o.outstanding_cents)+'</strong>',pill(o)+'<small>'+esc(occupancy[o.occupancy_status])+'</small>',actions(o)
  ].map((v,i)=>'<td data-label="'+['Cliente','Referencia','Personas','Total','Pagado','Pendiente','Estado','Acciones'][i]+'">'+v+'</td>').join('')+'</tr>').join('')+'</tbody></table></div>';}
 function summary(orders,h){
  var real=orders.filter(o=>!Number(o.is_test)),res=real.filter(o=>o.is_reservation),old=real.filter(o=>!o.is_reservation),active=res.filter(o=>!['cancelled','expired'].includes(o.occupancy_status)),legacyPaid=old.filter(o=>!h.isClosedOrder(o)&&(o.payment_status==='paid'||o.status==='paid'));
@@ -22,7 +27,9 @@ function summary(orders,h){
  var collected=sum(res,'paid_cents')+sum(legacyPaid,'total_cents');
  var by={cash:0,card_online:0,card_present:0,bank_transfer:0,other:0};res.forEach(o=>Object.keys(by).forEach(m=>by[m]+=Number(o.payments_by_method?.[m]||0)));legacyPaid.forEach(o=>by[o.sales_channel==='cash'?'cash':'card_online']+=Number(o.total_cents));
  var pending=old.filter(o=>h.isPendingReservation(o)||h.isDoorPaymentPending(o));
- var cards=[['Plazas comprometidas',seats,breakdown],['Total comprometido',money(sum(active,'total_cents')+sum(committed,'total_cents')),'Reservas y ventas activas'],['Cobrado neto',money(collected),'Cobros menos devoluciones registradas'],['Pendiente de cobro',money(sum(active,'outstanding_cents')+sum(pending,'total_cents')),'No se contabiliza como ingreso'],['Tarjeta online',money(by.card_online),'Incluye ventas web y enlaces'],['Tarjeta presencial',money(by.card_present),'Cobros registrados de TPV externo'],['Efectivo',money(by.cash),'Saldo de cobros y devoluciones'],['Transferencia y otros',money(by.bank_transfer+by.other),'Movimientos registrados'],['Reservas pendientes',active.filter(o=>o.economic_status==='pending').length,'Sin cobros registrados'],['Reservas parciales',active.filter(o=>o.economic_status==='partial').length,'Con saldo pendiente'],['Reservas pagadas',active.filter(o=>o.economic_status==='paid').length,'Importe completo recibido']];
+ var cards=[['Plazas comprometidas',seats,breakdown],['Total comprometido',money(sum(active,'total_cents')+sum(committed,'total_cents')),'Reservas y ventas activas'],['Cobrado neto',money(collected),'Cobros menos devoluciones registradas'],['Pendiente de cobro',money(sum(active,'outstanding_cents')+sum(pending,'total_cents')),'No se contabiliza como ingreso'],['Tarjeta online',money(by.card_online),'Incluye ventas web y enlaces'],['Tarjeta presencial',money(by.card_present),'Cobros registrados de TPV externo'],['Efectivo',money(by.cash),'Saldo de cobros y devoluciones'],['Transferencia y otros',money(by.bank_transfer+by.other),'Movimientos registrados'],['Reservas pendientes',active.filter(o=>o.economic_status==='pending').length,'Sin cobros registrados'],['Reservas parciales',active.filter(o=>o.economic_status==='partial').length,'Con saldo pendiente'],['Reservas pagadas',active.filter(o=>o.economic_status==='paid'&&!invitation(o)).length,'Importe completo recibido']];
+ var invites=active.filter(invitation).length;
+ if(invites)cards.push(['Reservas de invitación',invites,'Sin importe a cobrar']);
  return cards.map(([l,v,n])=>'<article><span>'+l+'</span><strong>'+v+'</strong><small>'+n+'</small></article>').join('');
 }
 function whatsAppPhone(phone){
@@ -79,7 +86,11 @@ function reminderLabel(l){
 }
 function whatsAppMessage(data,link){
  var o=data.order,confirmed=o.occupancy_status==='confirmed',message='Hola '+o.name+',\n\n'+(confirmed?'Tu reserva está confirmada':'Tu solicitud de reserva está pendiente de confirmación')+' en Perigallo para '+o.event_title+'.'+(data.items?.[0]?.event_starts_at?'\nFecha: '+(o.reservation_time?data.items[0].event_starts_at.slice(0,10):data.items[0].event_starts_at):'')+(o.reservation_time?'\nHora de la reserva: '+o.reservation_time:'')+'\nReferencia: '+o.redsys_order+'\nPersonas: '+Number(o.ticket_quantity)+'\nTotal: '+money(o.total_cents)+'\nPagado: '+money(o.paid_cents)+'\nPendiente: '+money(o.outstanding_cents);
- if(data.items?.length)message+='\nMenús: '+data.items.map(i=>Number(i.quantity)+' × '+i.ticket_type_name).join(', ');
+ if(data.items?.length){
+  var groups=new Map();
+  data.items.forEach(i=>groups.set(i.ticket_type_name,(groups.get(i.ticket_type_name)||0)+Number(i.quantity)));
+  message+='\nMenús: '+Array.from(groups,([name,n])=>n+' × '+name).join(', ');
+ }
  if(link?.waiting_for_previous)message+='\n\nEstamos comprobando el intento anterior. El nuevo enlace solo permitirá pagar cuando se confirme que no hubo cargo. Si ya pagaste, no repitas el pago.';
  if(link)message+='\n\nImporte de este enlace: '+money(link.amount_cents)+(link.expires_at?'\nVálido hasta: '+link.expires_at:'\nPuedes volver al mismo enlace hasta completar el pago.')+'\nPago seguro: '+link.url;
  if(o.economic_status==='paid'&&confirmed)message+='\n\nTus entradas y códigos QR: '+new URL('/entradas/pedido/?token='+encodeURIComponent(o.public_token),location.origin).href;
@@ -216,8 +227,8 @@ function init(options){
   var body='<form class="admin-cash-order-form reservation-form" data-res-edit>'+
    (o?'<p class="admin-form-span reservation-edit-context">'+esc(o.event_title)+' · #'+esc(o.redsys_order)+'</p><input type="hidden" name="event_id" value="'+selectedEvent+'"><div class="admin-form-span reservation-edit-links" data-res-edit-links></div><h3 class="admin-form-span reservation-edit-heading">Titular de la reserva</h3>'+contact:
     '<label class="admin-form-span">Evento<select name="event_id" required><option value="">Selecciona un evento</option>'+meta.events.filter(e=>!['draft','archived','cancelled'].includes(e.status)).map(e=>'<option value="'+e.id+'" '+(String(e.id)===String(selectedEvent)?'selected':'')+'>'+esc(e.title)+'</option>').join('')+'</select></label>')+
-   '<section class="admin-form-span reservation-menu-section"><h3>Menús y personas</h3><div data-res-menus></div></section>'+
-   '<div class="reservation-form-total admin-form-span"><span>Total de la reserva · <span data-res-persons>0 personas</span></span><strong data-res-total>'+money(o?.total_cents)+'</strong>'+
+   '<section class="admin-form-span reservation-menu-section"><h3>Menús y precios</h3><p>'+(meta.can_edit_price?'Cada grupo suma plazas a esta reserva. Si alguien paga otro precio, cuéntalo en un grupo aparte. Para invitar, escribe 0 €.':'Solo la cuenta propietaria puede cambiar precios o añadir invitaciones.')+'</p><div data-res-menus></div></section>'+
+   '<div class="reservation-form-total admin-form-span"><span>Total de la reserva · <span data-res-persons>0 personas</span></span><strong data-res-total aria-live="polite">'+money(o?.total_cents)+'</strong>'+
    (o?'<small>Pagado '+money(o.paid_cents)+' · Pendiente <span data-res-pending></span></small>':'')+'</div>'+
    (o?'':contact)+
    '<label>Estado de ocupación<select name="occupancy_status"><option value="confirmed">Confirmada · plazas asignadas</option><option value="pending">Pendiente de confirmar · reserva temporal</option></select></label>'+
@@ -231,30 +242,76 @@ function init(options){
    '<button type="submit" class="ticket-btn primary">'+(o?'Guardar cambios':'Crear reserva sin pago')+'</button></div></footer></form>';
   shell(o?'Editar reserva':'Nueva reserva',body);
   var f=modal.querySelector('form'),menus=f.querySelector('[data-res-menus]');
-  var people=new Map();
-  var names=new Map((current?.attendees||[]).map(a=>[a.ticket_type_id+':'+a.ticket_sequence,a.attendee_name]));
-  function types(saved){
+  var people=new Map(),sequence=0;
+  var names=new Map((current?.attendees||[]).map(a=>[a.order_item_id+':'+a.ticket_sequence,a.attendee_name]));
+  function addPrice(group,t,child,old,prior,qty,extra){
+   var key=old?'item-'+Number(old.id):prior?.line_key||'new-'+(++sequence);
+   var price=old?.unit_price_cents??t.final_price_cents??t.price_cents;
+   price=prior?.unit_price_euros??(!old&&(child||extra)?'':(Number(price)/100).toFixed(2));
+   var max=t.active?5000:Number(old?.quantity||0);
+   if(!meta.can_edit_price&&old&&(child||Number(old.unit_price_cents)!==Number(old.reference_unit_price_cents)))max=Number(old.quantity);
+   var name=group.querySelector('legend').textContent;
+   var label=child||/infantil/i.test(name)?'Niños':Number(t.id)===meta.shared_child_type_id?'Adultos':'Personas';
+   var row=document.createElement('div');
+   row.className='reservation-menu-line';
+   row.dataset.resMenu=key;
+   row.dataset.typeId=t.id;
+   if(child)row.dataset.childMenu='true';
+   row.innerHTML='<div class="reservation-quantity"><label for="reservation-qty-'+esc(key)+'">'+label+'</label><div>'+
+    '<button type="button" data-menu-step="-1" aria-label="Quitar una plaza de '+esc(name)+'">−</button>'+
+    '<input id="reservation-qty-'+esc(key)+'" type="number" inputmode="numeric" value="'+Number(qty)+'" required min="0" max="'+max+'" step="1" data-menu-quantity>'+
+    '<button type="button" data-menu-step="1" aria-label="Añadir una plaza de '+esc(name)+'">+</button></div></div>'+
+    '<label>Precio por persona (€)<input type="number" inputmode="decimal" min="0" max="1000000" step="0.01" value="'+esc(price)+'" placeholder="Indica el precio" data-menu-price '+(meta.can_edit_price?'':'readonly')+'></label>'+
+    '<div class="reservation-menu-subtotal"><span>Subtotal</span><strong data-menu-total></strong></div>'+
+    (o?'<details class="reservation-attendees" data-menu-people><summary>Nombres de asistentes <span>(opcional)</span></summary><div data-menu-names></div></details>':'')+
+    (extra?'<button type="button" class="text-action" data-menu-drop>Quitar grupo</button>':'');
+   group.append(row);
+   people.set(key,Array.from({length:Number(qty)},(_,i)=>({position:old?i+1:null,name:names.get(old?.id+':'+(i+1))||''})));
+   renderPeople(row,false);
+   return row;
+  }
+  function renderMenus(saved){
    var event=meta.events.find(e=>String(e.id)===f.event_id.value);
    var available=(event?.ticket_types||[]).filter(t=>t.active&&!['draft','archived'].includes(t.status));
-   oldItems.forEach(i=>{if(!available.some(t=>Number(t.id)===Number(i.ticket_type_id)))available.push({id:i.ticket_type_id,name:i.ticket_type_name,final_price_cents:i.unit_price_cents,active:false});});
-   menus.innerHTML=available.length?available.map((t,index)=>{
-    var old=oldItems.find(i=>Number(i.ticket_type_id)===Number(t.id)),prior=saved?.find(i=>Number(i.ticket_type_id)===Number(t.id));
-    var qty=prior?.quantity??old?.quantity??(!o&&index===0?1:0),max=t.active?5000:Number(old?.quantity||0);
-    var price=prior?.unit_price_euros??(Number(old?.unit_price_cents??t.final_price_cents??t.price_cents)/100).toFixed(2);
-    var menuName=esc(t.name);
-    if(o)people.set(String(t.id),Array.from({length:Number(qty)},(_,i)=>({position:i+1,name:names.get(t.id+':'+(i+1))||''})));
-    return '<fieldset class="reservation-menu-line" data-res-menu="'+Number(t.id)+'"><legend>'+menuName+(t.active?'':' · Cerrado a nuevas plazas')+'</legend>'+
-     (o?'<div class="reservation-quantity"><label for="reservation-qty-'+Number(t.id)+'">Personas</label><div>'+
-      '<button type="button" data-menu-step="-1" aria-label="Quitar una plaza de '+menuName+'">−</button>'+
-      '<input id="reservation-qty-'+Number(t.id)+'" type="number" inputmode="numeric" value="'+qty+'" required min="0" max="'+max+'" step="1" data-menu-quantity>'+
-      '<button type="button" data-menu-step="1" aria-label="Añadir una plaza de '+menuName+'">+</button></div></div>':
-      field('Personas · '+menuName,'menu_qty_'+t.id,qty,'required min="0" max="'+max+'" step="1" data-menu-quantity','number'))+
-     field('Precio por persona (€)','menu_price_'+t.id,price,'required min="0" step="0.01" data-menu-price '+(session.is_owner?'':'readonly'),'number')+
-     '<div class="reservation-menu-subtotal"><span>Subtotal</span><strong data-menu-total></strong></div>'+
-     (o?'<details class="reservation-attendees" data-menu-people><summary>Nombres de asistentes <span>(opcional)</span></summary><div data-menu-names></div></details>':'')+
-     '</fieldset>';
-   }).join(''):'<p>Selecciona un evento con menús activos.</p>';
-   if(o)menus.querySelectorAll('[data-res-menu]').forEach(row=>renderPeople(row,false));
+   oldItems.forEach(i=>{if(!available.some(t=>Number(t.id)===Number(i.ticket_type_id)))available.push({id:i.ticket_type_id,name:i.ticket_type_name,active:false});});
+   menus.replaceChildren();
+   people.clear();
+   sequence=Math.max(0,...(saved||[]).map(i=>Number(i.line_key?.split('-')[1])||0));
+   if(!available.length)menus.innerHTML='<p>Selecciona un evento con menús activos.</p>';
+   available.forEach((t,index)=>{
+    var shared=Number(t.id)===meta.shared_child_type_id;
+    var matches=i=>Number(i.ticket_type_id)===Number(t.id);
+    var old=oldItems.filter(matches),drafts=(saved||[]).filter(matches);
+    var separateChild=shared||(!/infantil/i.test(t.name)&&old.some(i=>i.ticket_type_name==='Menú infantil'));
+    for(let child of separateChild?[false,true]:[false]){
+     var lines=old.filter(i=>!!(separateChild&&i.ticket_type_name==='Menú infantil')===child);
+     var prior=drafts.filter(i=>!!i.child_menu===child);
+     if(child&&!lines.length&&(!shared||!meta.can_edit_price))continue;
+     let group=document.createElement('fieldset');
+     var name=child?'Menú infantil':t.name;
+     group.className='reservation-menu-group';
+     group.innerHTML='<legend>'+esc(name)+(t.active?'':' · Cerrado a nuevas plazas')+'</legend>';
+     menus.append(group);
+     if(lines.length)lines.forEach((item,n)=>addPrice(group,t,child,item,null,item.quantity,n>0));
+     else if(prior.length)prior.forEach((item,n)=>addPrice(group,t,child,null,item,item.quantity,n>0));
+     else addPrice(group,t,child,null,null,!o&&!saved&&!index&&!child?1:0,false);
+     if(t.active&&meta.can_edit_price&&(!child||shared)){
+      let add=document.createElement('button');
+      add.type='button';
+      add.className='text-action';
+      add.dataset.menuAdd='';
+      add.textContent='+ Añadir otro precio';
+      add.setAttribute('aria-label','Añadir otro precio para '+name);
+      add.onclick=()=>{
+       var row=addPrice(group,t,child,null,null,1,true);
+       group.append(add);
+       total();
+       row.querySelector('[data-menu-price]').focus();
+      };
+      group.append(add);
+     }
+    }
+   });
    total();
   }
   function renderPeople(row,focusAfterRemoval){
@@ -262,6 +319,7 @@ function init(options){
    var qty=row.querySelector('[data-menu-quantity]'),less=row.querySelector('[data-menu-step="-1"]'),more=row.querySelector('[data-menu-step="1"]');
    less.disabled=slots.length===0;
    more.disabled=slots.length>=Number(qty.max);
+   if(!details)return;
    details.hidden=slots.length===0;
    if(!details.open){list.replaceChildren();return;}
    list.innerHTML=slots.map((slot,i)=>'<div class="reservation-attendee"><label><span>Persona '+(i+1)+'</span><input type="text" maxlength="190" value="'+esc(slot.name)+'" data-menu-name="'+i+'"></label><button type="button" class="text-action" data-menu-remove="'+i+'" aria-label="Quitar a '+(slot.name?esc(slot.name):'la persona '+(i+1))+'">Quitar</button></div>').join('');
@@ -277,19 +335,32 @@ function init(options){
    renderPeople(row,false);
   }
   function menuItems(){
-   return Array.from(menus.querySelectorAll('[data-res-menu]')).map(row=>({ticket_type_id:Number(row.dataset.resMenu),quantity:Number(row.querySelector('[data-menu-quantity]').value),unit_price_euros:row.querySelector('[data-menu-price]').value})).filter(i=>i.quantity>0);
+   return Array.from(menus.querySelectorAll('[data-res-menu]')).map(row=>({
+    line_key:row.dataset.resMenu,ticket_type_id:Number(row.dataset.typeId),
+    quantity:Number(row.querySelector('[data-menu-quantity]').value),
+    unit_price_euros:row.querySelector('[data-menu-price]').value,
+    ...(row.dataset.childMenu&&row.dataset.resMenu.startsWith('new-')?{child_menu:true}:{})
+   })).filter(i=>i.quantity>0);
   }
   function total(){
-   var sum=0,count=0;
+   var sum=0,count=0,complete=true;
    menus.querySelectorAll('[data-res-menu]').forEach(row=>{
-    var qty=Number(row.querySelector('[data-menu-quantity]').value)||0,amount=Math.round(Number(row.querySelector('[data-menu-price]').value||0)*100)*qty;
+    var qty=Number(row.querySelector('[data-menu-quantity]').value)||0,price=row.querySelector('[data-menu-price]');
+    price.required=qty>0;
+    var valid=!qty||price.validity.valid,amount=Math.round(Number(price.value)*100)*qty;
+    if(!valid)complete=false;
     sum+=amount;
     count+=qty;
-    row.querySelector('[data-menu-total]').textContent=money(amount);
+    row.querySelector('[data-menu-total]').textContent=!valid?'Falta precio':qty&&amount===0?'Invitación':money(amount);
    });
-   f.querySelector('[data-res-total]').textContent=money(sum);
+   f.querySelector('[data-res-total]').textContent=!complete?'Falta precio':count&&sum===0?'Invitación · '+money(0):money(sum);
    f.querySelector('[data-res-persons]').textContent=count+(count===1?' persona':' personas');
-   if(o)f.querySelector('[data-res-pending]').textContent=money(Math.max(0,sum-Number(o.paid_cents)));
+   if(o){
+    var paid=Number(o.paid_cents),pending=f.querySelector('[data-res-pending]');
+    pending.textContent=complete?money(Math.max(0,sum-paid)):'—';
+    if(complete&&sum<paid&&sum<Number(o.total_cents))pending.textContent+=' · El total queda '+money(paid-sum)+' por debajo de lo cobrado. Registra la devolución antes de guardar.';
+   }
+   if(!o)f.querySelector('[type=submit]').textContent=complete&&count&&sum===0?'Crear invitación':'Crear reserva sin pago';
   }
   if(o){
    var requests=f.querySelector('[data-res-edit-links]');
@@ -333,32 +404,37 @@ function init(options){
    menus.addEventListener('toggle',e=>{
     if(e.target.matches('[data-menu-people]'))renderPeople(e.target.closest('[data-res-menu]'),false);
    },true);
-   menus.addEventListener('change',e=>{
-    if(e.target.matches('[data-menu-quantity]'))resizePeople(e.target.closest('[data-res-menu]'));
-   });
-   menus.addEventListener('click',e=>{
-    var button=e.target.closest('[data-menu-step],[data-menu-remove]');
-    if(!button)return;
-    var row=button.closest('[data-res-menu]'),input=row.querySelector('[data-menu-quantity]'),slots=people.get(row.dataset.resMenu);
-    if(button.hasAttribute('data-menu-remove')){
-     var index=Number(button.dataset.menuRemove);
-     slots.splice(index,1);
-     input.value=slots.length;
-     renderPeople(row,index);
-    }else{
-     input.value=slots.length+Number(button.dataset.menuStep);
-     resizePeople(row);
-     if(button.disabled)input.focus();
-    }
-    total();
-   });
   }
+  menus.addEventListener('change',e=>{
+   if(e.target.matches('[data-menu-quantity]'))resizePeople(e.target.closest('[data-res-menu]'));
+  });
+  menus.addEventListener('click',e=>{
+   var button=e.target.closest('[data-menu-step],[data-menu-remove],[data-menu-drop]');
+   if(!button)return;
+   var row=button.closest('[data-res-menu]'),input=row.querySelector('[data-menu-quantity]'),slots=people.get(row.dataset.resMenu);
+   if(button.hasAttribute('data-menu-drop')){
+    var group=row.closest('fieldset');
+    people.delete(row.dataset.resMenu);
+    row.remove();
+    group.querySelector('[data-menu-add]')?.focus();
+   }else if(button.hasAttribute('data-menu-remove')){
+    var index=Number(button.dataset.menuRemove);
+    slots.splice(index,1);
+    input.value=slots.length;
+    renderPeople(row,index);
+   }else{
+    input.value=slots.length+Number(button.dataset.menuStep);
+    resizePeople(row);
+    if(button.disabled)input.focus();
+   }
+   total();
+  });
   if(draft){
    f.event_id.value=draft.event_id;
    for(var [k,v]of Object.entries(draft)){var el=f.elements.namedItem(k);if(el&&k!=='event_id')el.value=v;}
   }
-  types(draft?.items||(draft?.ticket_type_id?[draft]:null));
-  if(!o)f.event_id.onchange=()=>types();
+  renderMenus(draft?.items||(draft?.ticket_type_id?[draft]:null));
+  if(!o)f.event_id.onchange=()=>renderMenus();
   menus.oninput=e=>{
    if(o&&e.target.matches('[data-menu-name]')){
     var index=Number(e.target.dataset.menuName);
@@ -373,11 +449,11 @@ function init(options){
    values.items=menuItems();
    if(!values.items.length){message('Indica al menos una persona en uno de los menús.','error');return;}
    if(values.items.reduce((n,i)=>n+i.quantity,0)>5000){message('La reserva no puede superar las 5000 personas.','error');return;}
-   Object.keys(values).filter(k=>k.startsWith('menu_qty_')||k.startsWith('menu_price_')).forEach(k=>delete values[k]);
+   if(values.items.length>100){message('La reserva no puede superar los 100 grupos de precios.','error');return;}
    if(o){
     menus.querySelectorAll('[data-res-menu]').forEach(resizePeople);
     values.expected_revision=o.reservation_revision;
-    values.people=Object.fromEntries(values.items.map(i=>[i.ticket_type_id,people.get(String(i.ticket_type_id))]));
+    values.people=Object.fromEntries(values.items.map(i=>[i.line_key,people.get(i.line_key)]));
    }
    submit(f,o?'/'+o.id:'',o?'PUT':'POST',values,o?'edit-'+o.id:'create').catch(()=>{});
   };
@@ -431,8 +507,8 @@ function init(options){
   shell(o.name,(saved?'<div class="reservation-receipt-saved">'+receiptButton(saved)+'</div>':'')+'<div class="reservation-detail-meta">'+pill(o)+'<span>Plazas: '+esc(occupancy[o.occupancy_status])+'</span><span>'+esc(o.event_title)+' · '+Number(o.ticket_quantity)+' personas · #'+esc(o.redsys_order)+'</span>'+
    (o.reservation_time?'<span>Hora de la reserva <time datetime="'+esc(o.reservation_time)+'">'+esc(o.reservation_time)+'</time></span>':'')+'<span>'+esc(o.phone)+(o.email?' · '+esc(o.email):'')+'</span></div>'+
    '<section class="reservation-history"><h3>Menús reservados</h3>'+data.items.map(i=>{
-    var named=(data.attendees||[]).filter(a=>Number(a.ticket_type_id)===Number(i.ticket_type_id)&&a.attendee_name).map(a=>esc(a.attendee_name));
-    return '<p>'+Number(i.quantity)+' × '+esc(i.ticket_type_name)+' · '+money(i.unit_price_cents)+' por persona · '+money(i.total_cents)+(named.length?'<small class="reservation-named-guests">'+named.join(' · ')+'</small>':'')+'</p>';
+    var named=(data.attendees||[]).filter(a=>Number(a.order_item_id)===Number(i.id)&&a.attendee_name).map(a=>esc(a.attendee_name));
+    return '<p>'+Number(i.quantity)+' × '+esc(i.ticket_type_name)+' · '+(Number(i.unit_price_cents)===0?'Invitación · '+money(0):money(i.unit_price_cents)+' por persona · '+money(i.total_cents))+(named.length?'<small class="reservation-named-guests">'+named.join(' · ')+'</small>':'')+'</p>';
    }).join('')+'</section><div class="reservation-balance">'+[['Total reserva',o.total_cents],['Pagado',o.paid_cents],['Pendiente',o.outstanding_cents]].map(([l,v])=>'<div><span>'+l+'</span><strong>'+money(v)+'</strong></div>').join('')+'</div>'+
    (Number(o.refunded_cents)?'<p>Devoluciones registradas: '+money(o.refunded_cents)+'</p>':'')+(Number(o.credit_cents)||Number(o.review_cents)?'<p class="is-error">Pago que requiere revisión: '+money(o.review_cents||o.credit_cents)+'. Revisa el historial antes de registrar nuevos cobros.</p>':'')+
    (Number(data.withdrawn_cents)?'<p class="reservation-processing">Enlace desactivado. Redsys aún debe resolver '+money(data.withdrawn_cents)+'. Puedes preparar otra solicitud. Si llega el cobro anterior, se cancelará la nueva solicitud. Si se descarta, se habilitará el nuevo enlace.</p>':Number(data.processing_cents)?'<p class="reservation-processing">Hay '+money(data.processing_cents)+' en curso en la pasarela. Ese importe queda reservado hasta que se confirme el resultado.</p>':'')+
@@ -519,10 +595,24 @@ function init(options){
   }
   f.onsubmit=e=>{e.preventDefault();if(!f.reportValidity())return;var body=Object.fromEntries(new FormData(f));body.expected_revision=o.reservation_revision;if(kind==='links'){body.send_email=!!send?.checked;body.send_reminder=!!remind?.checked&&!remind.disabled;}if(kind==='refunds')body.confirmed=!!f.confirmed.checked;submit(f,'/'+o.id+'/'+kind,'POST',body,scope).catch(()=>{});};
  }
- async function open(id){trigger=document.activeElement;try{var data=await read('/api/admin/reservations/'+id);showDetail(data);}catch(e){options.error(e.message);}}
- root.addEventListener('click',e=>{var b=e.target.closest('[data-reservation-open]');if(b)open(Number(b.dataset.reservationOpen));});
+ async function open(id,edit=false){
+  trigger=document.activeElement;
+  try{
+   var data=await read('/api/admin/reservations/'+id);
+   if(edit&&data.order.occupancy_status!=='cancelled'){
+    await loadMeta();
+    editForm(data);
+    if(!activeLinks(data).length)modal.querySelector('.reservation-menu-section').scrollIntoView({block:'start'});
+   }
+   else showDetail(data);
+  }catch(e){options.error(e.message);}
+ }
+ root.addEventListener('click',e=>{
+  var b=e.target.closest('[data-reservation-open],[data-reservation-edit]');
+  if(b)open(Number(b.dataset.reservationOpen||b.dataset.reservationEdit),b.hasAttribute('data-reservation-edit'));
+ });
  entry?.addEventListener('click',async()=>{trigger=entry;entry.disabled=true;try{await loadMeta();editForm(null);}catch(e){options.error(e.message);}finally{entry.disabled=false;}});
  return {open};
 }
-window.PerigalloReservations={init,table,summary,actions,pill,whatsAppMessage,whatsAppUrl,receiptMessage,reminderMessage,reminderLabel,availableForLink,cancelAction};
+window.PerigalloReservations={init,table,summary,actions,pill,childMenus,whatsAppMessage,whatsAppUrl,receiptMessage,reminderMessage,reminderLabel,availableForLink,cancelAction};
 })();
