@@ -319,7 +319,17 @@ trait ReservationOperations
             if($token!==null)$payment['receipt_url']=app_base_url().'/entradas/justificante/#'.$token;
         }
         unset($payment);
-        $o['child_quantity']=array_sum(array_map(fn($i)=>preg_match('/infantil/iu',$i['ticket_type_name'])?(int)$i['quantity']:0,$items));
+        // The panel replaces this order in the event summary immediately after an edit.
+        $o['child_quantity']=$o['invited_quantity']=$o['invited_child_quantity']=0;
+        foreach($items as $item){
+            $child=preg_match('/infantil/iu',$item['ticket_type_name']);
+            $quantity=(int)$item['quantity'];
+            if($child)$o['child_quantity']+=$quantity;
+            if((int)$item['unit_price_cents']===0){
+                $o['invited_quantity']+=$quantity;
+                if($child)$o['invited_child_quantity']+=$quantity;
+            }
+        }
         return ['order'=>$o,'items'=>$items,'attendees'=>$this->reservationAttendees($id),'payments'=>$payments,'links'=>$links,'history'=>$q->fetchAll(),'withdrawn_cents'=>$withdrawn,'processing_cents'=>$this->reservationHolds($id)];
     }
 
