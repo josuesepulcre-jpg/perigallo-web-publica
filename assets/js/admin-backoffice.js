@@ -679,8 +679,8 @@
       var paymentListEvent = root.querySelector("[data-payment-export-event]");
       var paymentListButton = root.querySelector("[data-download-payment-list]");
       var paymentListStatus = root.querySelector("[data-payment-list-status]");
-      function renderSalesSummary() {
-        if(window.PerigalloReservations){var target=root.querySelector("[data-admin-sales-summary]");if(target)target.innerHTML=window.PerigalloReservations.summary(state.orders,{isClosedOrder:isClosedOrder,isSoldOrder:isSoldOrder,isPendingReservation:isPendingReservation,isDoorPaymentPending:isDoorPaymentPending});return;}
+      function renderSalesSummary(event) {
+        if(window.PerigalloReservations){var target=root.querySelector("[data-admin-sales-summary]");if(target)target.innerHTML=window.PerigalloReservations.summary(state.orders,{isClosedOrder:isClosedOrder,isSoldOrder:isSoldOrder,isPendingReservation:isPendingReservation,isDoorPaymentPending:isDoorPaymentPending},event);return;}
         var summary = root.querySelector("[data-admin-sales-summary]");
         if (!summary) return;
         var paid = state.orders.filter(function (order) { return Number(order.is_test) !== 1 && !isClosedOrder(order) && (order.payment_status === "paid" || order.status === "paid"); });
@@ -707,7 +707,7 @@
         var context = root.querySelector("[data-sales-event-context]");
         var event = state.events.find(function (item) { return Number(item.id) === selectedSalesEvent; });
         if (context) context.textContent = event ? event.title + " · " + formatDate(event.starts_at, true) : "Selecciona un evento para ver sus reservas y ventas.";
-        renderSalesSummary();
+        renderSalesSummary(event);
         if (calendarReservations && !calendarListFocused && selectedSalesEvent) {
           var list = root.querySelector("[data-admin-orders-list]");
           list.id = "listado-reservas";

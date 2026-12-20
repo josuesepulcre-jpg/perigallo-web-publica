@@ -155,3 +155,18 @@ test('una invitación conserva sus plazas sin computarse como cobro y WhatsApp a
  const items=['Adulto','Adulto','Menú infantil'].map(ticket_type_name=>({ticket_type_name,quantity:1}));
  assert.match(ui.whatsAppMessage({order,items}),/2 × Adulto, 1 × Menú infantil/);
 });
+
+test('Hora Cero cuenta personas invitadas dentro de adultos e infantiles, también en reservas mixtas',()=>{
+ const summary=orders=>ctx.window.PerigalloReservations.summary(orders,s,{slug:'hora-cero-2026'});
+ const mixed={is_reservation:true,occupancy_status:'confirmed',economic_status:'partial',ticket_quantity:'8',child_quantity:'3',invited_quantity:'3',invited_child_quantity:'1',total_cents:45000,paid_cents:3000};
+ const free={...mixed,economic_status:'paid',ticket_quantity:4,child_quantity:1,invited_quantity:4,invited_child_quantity:1,total_cents:0,paid_cents:0};
+ const html=summary([mixed,free,{...paid,ticket_quantity:2,child_quantity:1,invited_quantity:0},
+  {...free,is_test:1},{...free,occupancy_status:'expired'},{...mixed,occupancy_status:'cancelled'}]);
+ assert.match(html,/Plazas comprometidas<\/span><strong>14</);
+ assert.match(html,/Adultos<\/span><strong>9<\/strong><small>5 con invitación/);
+ assert.match(html,/Menús infantiles<\/span><strong>5<\/strong><small>2 con invitación/);
+ assert.match(html,/Personas invitadas<\/span><strong>7<\/strong><small>Incluidas en el total/);
+ assert.doesNotMatch(html,/Reservas de invitación/);
+ assert.match(summary([]),/Personas invitadas<\/span><strong>0</);
+ assert.match(summary([{...mixed,invited_quantity:0,invited_child_quantity:0,paid_cents:0}]),/Personas invitadas<\/span><strong>0</);
+});

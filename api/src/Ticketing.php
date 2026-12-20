@@ -1345,6 +1345,8 @@ final class Ticketing
                     ' . $paymentMethod . ' AS payment_method,
                     COALESCE(items.ticket_quantity, 0) AS ticket_quantity,
                     COALESCE(items.child_quantity, 0) AS child_quantity,
+                    COALESCE(items.invited_quantity, 0) AS invited_quantity,
+                    COALESCE(items.invited_child_quantity, 0) AS invited_child_quantity,
                     COALESCE(attendee_data.attendee_count, 0) AS attendee_count,
                     COALESCE(attendee_data.allergy_attendee_count, 0) AS allergy_attendee_count,
                     COALESCE(attendee_data.severe_allergy_count, 0) AS severe_allergy_count,
@@ -1353,6 +1355,8 @@ final class Ticketing
              LEFT JOIN (
                 SELECT oi.order_id, SUM(oi.quantity) AS ticket_quantity,
                        SUM(CASE WHEN LOWER(oi.ticket_type_name) LIKE "%infantil%" THEN oi.quantity ELSE 0 END) AS child_quantity,
+                       SUM(CASE WHEN oi.unit_price_cents=0 THEN oi.quantity ELSE 0 END) AS invited_quantity,
+                       SUM(CASE WHEN oi.unit_price_cents=0 AND LOWER(oi.ticket_type_name) LIKE "%infantil%" THEN oi.quantity ELSE 0 END) AS invited_child_quantity,
                        GROUP_CONCAT(DISTINCT e.title ORDER BY e.title SEPARATOR " · ") AS event_title
                 FROM ticket_order_items oi
                 LEFT JOIN events e ON e.id = oi.event_id

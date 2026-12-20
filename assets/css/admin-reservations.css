@@ -111,3 +111,27 @@
  .reservation-edit-footer .admin-cash-form-actions:has([data-res-review]:not([hidden])){display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}
  .reservation-edit-footer [data-res-review]{grid-column:1/-1}
 }
+
+.admin-sales-summary .reservation-attendance{
+ grid-column:1/-1;
+ display:grid;
+ grid-template-columns:repeat(4,minmax(0,1fr));
+ background:rgba(182,161,111,.07);
+ border-bottom:1px solid var(--pg-border,#444);
+}
+.admin-sales-summary .reservation-attendance article{
+ min-width:0;
+ border:0;
+ border-inline-end:1px solid var(--pg-border,#444);
+}
+.admin-sales-summary .reservation-attendance article:last-child{border-inline-end:0}
+.admin-sales-summary .reservation-attendance span{font-size:.68rem;letter-spacing:.1em;line-height:1.4}
+.admin-sales-summary .reservation-attendance small{font-size:.8rem}
+@media(max-width:900px){
+ .admin-sales-summary .reservation-attendance{grid-template-columns:repeat(2,minmax(0,1fr))}
+ .admin-sales-summary .reservation-attendance article:nth-child(even){border-inline-end:0}
+ .admin-sales-summary .reservation-attendance article:nth-child(-n+2){border-bottom:1px solid var(--pg-border,#444)}
+}
+@media(max-width:420px){
+ .admin-sales-summary .reservation-attendance span{min-height:2.8em}
+}

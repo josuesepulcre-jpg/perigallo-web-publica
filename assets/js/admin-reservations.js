@@ -16,7 +16,10 @@ function actions(o){return '<div class="admin-order-actions">'+(o.reminder_link_
 function table(rows){if(!rows.length)return '<div class="admin-empty"><strong>No hay reservas con estos filtros.</strong></div>';return '<div class="reservation-table-wrap"><table class="reservation-table"><thead><tr>'+['Cliente','Referencia','Personas','Total','Pagado','Pendiente','Estado','Acciones'].map(s=>'<th>'+s+'</th>').join('')+'</tr></thead><tbody>'+rows.map(o=>'<tr>'+[
  '<strong>'+esc(o.name)+'</strong><small>'+esc(o.phone)+'</small>',esc(o.redsys_order)+(o.reservation_time?'<small>Hora · '+esc(o.reservation_time)+'</small>':''),Number(o.ticket_quantity)+childMenus(o),money(o.total_cents),money(o.paid_cents),'<strong class="reservation-pending">'+money(o.outstanding_cents)+'</strong>',pill(o)+'<small>'+esc(occupancy[o.occupancy_status])+'</small>',actions(o)
  ].map((v,i)=>'<td data-label="'+['Cliente','Referencia','Personas','Total','Pagado','Pendiente','Estado','Acciones'][i]+'">'+v+'</td>').join('')+'</tr>').join('')+'</tbody></table></div>';}
-function summary(orders,h){
+function summaryCard([label,value,note]){
+ return '<article><span>'+label+'</span><strong>'+value+'</strong><small>'+note+'</small></article>';
+}
+function summary(orders,h,event){
  var real=orders.filter(o=>!Number(o.is_test)),res=real.filter(o=>o.is_reservation),old=real.filter(o=>!o.is_reservation),active=res.filter(o=>!['cancelled','expired'].includes(o.occupancy_status)),legacyPaid=old.filter(o=>!h.isClosedOrder(o)&&(o.payment_status==='paid'||o.status==='paid'));
  var committed=old.filter(o=>h.isSoldOrder(o)||h.isPendingReservation(o)),sum=(a,k)=>a.reduce((n,o)=>n+Number(o[k]||0),0);
  var committedOrders=active.concat(committed);
@@ -27,10 +30,22 @@ function summary(orders,h){
  var collected=sum(res,'paid_cents')+sum(legacyPaid,'total_cents');
  var by={cash:0,card_online:0,card_present:0,bank_transfer:0,other:0};res.forEach(o=>Object.keys(by).forEach(m=>by[m]+=Number(o.payments_by_method?.[m]||0)));legacyPaid.forEach(o=>by[o.sales_channel==='cash'?'cash':'card_online']+=Number(o.total_cents));
  var pending=old.filter(o=>h.isPendingReservation(o)||h.isDoorPaymentPending(o));
- var cards=[['Plazas comprometidas',seats,breakdown],['Total comprometido',money(sum(active,'total_cents')+sum(committed,'total_cents')),'Reservas y ventas activas'],['Cobrado neto',money(collected),'Cobros menos devoluciones registradas'],['Pendiente de cobro',money(sum(active,'outstanding_cents')+sum(pending,'total_cents')),'No se contabiliza como ingreso'],['Tarjeta online',money(by.card_online),'Incluye ventas web y enlaces'],['Tarjeta presencial',money(by.card_present),'Cobros registrados de TPV externo'],['Efectivo',money(by.cash),'Saldo de cobros y devoluciones'],['Transferencia y otros',money(by.bank_transfer+by.other),'Movimientos registrados'],['Reservas pendientes',active.filter(o=>o.economic_status==='pending').length,'Sin cobros registrados'],['Reservas parciales',active.filter(o=>o.economic_status==='partial').length,'Con saldo pendiente'],['Reservas pagadas',active.filter(o=>o.economic_status==='paid'&&!invitation(o)).length,'Importe completo recibido']];
+ var cards=[['Total comprometido',money(sum(active,'total_cents')+sum(committed,'total_cents')),'Reservas y ventas activas'],['Cobrado neto',money(collected),'Cobros menos devoluciones registradas'],['Pendiente de cobro',money(sum(active,'outstanding_cents')+sum(pending,'total_cents')),'No se contabiliza como ingreso'],['Tarjeta online',money(by.card_online),'Incluye ventas web y enlaces'],['Tarjeta presencial',money(by.card_present),'Cobros registrados de TPV externo'],['Efectivo',money(by.cash),'Saldo de cobros y devoluciones'],['Transferencia y otros',money(by.bank_transfer+by.other),'Movimientos registrados'],['Reservas pendientes',active.filter(o=>o.economic_status==='pending').length,'Sin cobros registrados'],['Reservas parciales',active.filter(o=>o.economic_status==='partial').length,'Con saldo pendiente'],['Reservas pagadas',active.filter(o=>o.economic_status==='paid'&&!invitation(o)).length,'Importe completo recibido']];
+ if(event?.slug==='hora-cero-2026'){
+  var invited=sum(committedOrders,'invited_quantity');
+  var invitedChildren=sum(committedOrders,'invited_child_quantity');
+  var attendance=[
+   ['Plazas comprometidas',seats,'Adultos y niños'],
+   ['Adultos',adults,(invited-invitedChildren)+' con invitación'],
+   ['Menús infantiles',children,invitedChildren+' con invitación'],
+   ['Personas invitadas',invited,'Incluidas en el total']
+  ];
+  return '<div class="reservation-attendance">'+attendance.map(summaryCard).join('')+'</div>'+cards.map(summaryCard).join('');
+ }
+ cards.unshift(['Plazas comprometidas',seats,breakdown]);
  var invites=active.filter(invitation).length;
  if(invites)cards.push(['Reservas de invitación',invites,'Sin importe a cobrar']);
- return cards.map(([l,v,n])=>'<article><span>'+l+'</span><strong>'+v+'</strong><small>'+n+'</small></article>').join('');
+ return cards.map(summaryCard).join('');
 }
 function whatsAppPhone(phone){
  var value=String(phone||'').trim(),digits=value.replace(/\D/g,'');
