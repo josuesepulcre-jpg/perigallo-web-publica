@@ -216,7 +216,7 @@ function init(options){
  }
  function field(label,name,value='',extra='',type='text'){if(type==='datetime-local')extra+=' step="1"';return '<label>'+label+'<input name="'+name+'" type="'+type+'" value="'+esc(value)+'" '+extra+'></label>';}
  function methodSelect(){return '<label>Método de pago<select name="method">'+Object.entries(methods).filter(([k])=>k!=='card_online').map(([k,v])=>'<option value="'+k+'">'+v+'</option>').join('')+'</select></label>';}
- function emailResult(result){var m=result.reservation_email;if(!m)return 'Guardado.';if(m.status==='skipped')return 'Enlace creado. Puedes prepararlo para WhatsApp Web Business o copiarlo.';return m.status==='sent'?'Enlace creado. Correo aceptado para envío a '+m.recipient+'.':m.status==='failed'?'El enlace está creado, pero el correo no se ha enviado. Puedes reintentarlo desde el enlace.':'El envío está en curso o pendiente de comprobación. No se enviará un duplicado.';}
+ function emailResult(result){var m=result.reservation_email;if(!m)return 'Guardado.';if(m.status==='skipped')return 'Enlace creado. Puedes abrirlo en la app de WhatsApp o copiarlo.';return m.status==='sent'?'Enlace creado. Correo aceptado para envío a '+m.recipient+'.':m.status==='failed'?'El enlace está creado, pero el correo no se ha enviado. Puedes reintentarlo desde el enlace.':'El envío está en curso o pendiente de comprobación. No se enviará un duplicado.';}
  function cached(scope){try{return JSON.parse(sessionStorage.getItem('perigallo-reservation-'+scope))||{};}catch{return {};}}
  async function submit(form,path,method,body,scope){
   var editing=method==='PUT',prior=editing?{}:cached(scope);
@@ -541,17 +541,16 @@ function init(options){
  function shareWhatsApp(data,{link,payment,reminder}={}){
   var o=data.order,canOpen=canOpenWhatsApp(o.phone);
   var christmas=!payment&&!reminder&&isChristmasReservation(data);
-  var mobile=!!(payment||reminder||christmas)&&/Android|iPhone|iPad|iPod/i.test(navigator.userAgent);
   var title=reminder?'Recordatorio de pago':payment?'Justificante de pago':link?'Enviar enlace de pago':'Confirmación de reserva';
   var instructions=canOpen?'Revisa el mensaje para '+esc(o.phone)+' y confirma el envío en WhatsApp.':'Revisa el teléfono de la reserva. Puedes copiar el mensaje y enviarlo manualmente.';
   var preview=payment?'<div class="reservation-receipt-preview"><strong>'+money(payment.amount_cents)+' · '+esc(paymentLabel(payment))+'</strong>'+
    '<a class="text-action" href="'+esc(payment.receipt_url)+'" target="_blank" rel="noopener noreferrer" data-res-view-receipt>Ver justificante</a>'+
    '<button type="button" class="text-action" data-res-copy-receipt>Copiar enlace</button></div>':'';
   shell(title,preview+'<p>'+instructions+'</p><label class="ticket-field">Mensaje<textarea data-res-share-text rows="'+(payment?10:12)+'"></textarea></label>'+
-   '<div class="reservation-row-actions">'+(canOpen?'<a class="ticket-btn primary" data-res-share-web target="_blank" rel="noopener noreferrer">'+(mobile?'Abrir WhatsApp':'Abrir WhatsApp Web Business')+'</a>':'')+
+   '<div class="reservation-row-actions">'+(canOpen?'<a class="ticket-btn primary" data-res-share-app>Abrir la app de WhatsApp</a>':'')+
    (reminder?'<button type="button" class="ticket-btn" data-res-reminder-done>Marcar como enviado</button>':'')+
    '<button type="button" class="ticket-btn" data-res-share-copy>Copiar mensaje</button><button type="button" class="ticket-btn" data-res-share-back>Volver a la reserva</button></div>');
-  var text=modal.querySelector('[data-res-share-text]'),web=modal.querySelector('[data-res-share-web]');
+  var text=modal.querySelector('[data-res-share-text]'),app=modal.querySelector('[data-res-share-app]');
   text.value=reminder?reminderMessage(o,link):payment?receiptMessage(o,payment):whatsAppMessage(data,link);
   if(reminder)modal.querySelector('[data-res-reminder-done]').onclick=async e=>{
    var b=e.currentTarget;b.disabled=true;
@@ -561,8 +560,8 @@ function init(options){
     if(b.isConnected){showDetail(r);message('Recordatorio marcado como enviado por WhatsApp.','success');}
    }catch(error){b.disabled=false;message(error.message,'error');}
   };
-  if(web){
-   var update=()=>{web.href=whatsAppUrl(o.phone,text.value,mobile);};
+  if(app){
+   var update=()=>{app.href=options.chatUrl(whatsAppPhone(o.phone),text.value);};
    update();text.oninput=update;
   }
   async function copy(value,success,fallback){
@@ -577,21 +576,14 @@ function init(options){
   });
   modal.querySelector('[data-res-share-back]').onclick=()=>showDetail(data);
   message('Preparar o abrir el mensaje no lo marca como enviado.');
-  // Keep the editable draft available if the browser blocks the new tab.
-  if(christmas&&!link&&web)web.click();
-  return web;
+  // Keep the draft and a direct retry if the browser asks for permission.
+  if(christmas&&app&&(!link||christmasBalance(data)?.link===link))app.click();
  }
  async function prepareChristmasPayment(data,button){
   var o=data.order,path='/api/admin/reservations/'+o.id;
   button.disabled=true;
-  var popup=null;
+  message('Comprobando el saldo de la reserva…');
   try{
-   // Open inside the user gesture, before the balance check, including on mobile Safari.
-   if(canOpenWhatsApp(o.phone))popup=window.open('about:blank','_blank');
-   if(popup){
-    popup.opener=null;
-    popup.document.body.textContent='Comprobando el saldo de la reserva…';
-   }
    var fresh=await read(path);
    if(!button.isConnected)return;
    var balance=christmasBalance(fresh);
@@ -616,15 +608,10 @@ function init(options){
     message('Revisa el saldo y los enlaces de pago de la reserva.','error');
     return;
    }
-   var web=shareWhatsApp(fresh,{link});
-   if(web&&popup&&!popup.closed){
-    popup.location.replace(web.href);
-    popup=null;
-   }
+   shareWhatsApp(fresh,{link});
   }catch(error){
    if(button.isConnected)message(error.message,'error');
   }finally{
-   if(popup&&!popup.closed)popup.close();
    if(button.isConnected)button.disabled=false;
   }
  }
@@ -712,7 +699,7 @@ function init(options){
   var label={payments:'Registrar pago manual',links:'Generar enlace de pago',refunds:'Registrar devolución',cancel:'Cancelar reserva'}[kind];
   var concept=kind==='payments'?'<label data-res-cash-purpose>Concepto<select name="cash_purpose"><option value="">Pago en efectivo</option>'+
    Object.entries(cashPurposes).map(([key,title])=>'<option value="'+key+'">'+title+'</option>').join('')+'</select></label>':'';
-  box.innerHTML='<form class="admin-cash-order-form reservation-operation"><h3 class="admin-form-span">'+label+'</h3>'+(kind==='cancel'?'<p class="admin-form-span">Se liberarán las plazas. Los pagos recibidos se conservan y no se devuelve dinero automáticamente.</p><label class="admin-form-span">Motivo<textarea name="reason" required maxlength="1000"></textarea></label>':field('Importe (€)','amount_euros',previous.amount_euros||(amount/100).toFixed(2),'required min="0.01" step="0.01"','number')+(kind==='links'?'<p class="admin-form-span">'+(Number(data.withdrawn_cents)?'Puedes compartir el enlace ahora. No permitirá pagar mientras siga pendiente el intento anterior.':'Puedes enviar el enlace por WhatsApp Web Business o copiarlo. El correo es opcional.')+'</p>'+(o.email?'<label class="admin-form-span reservation-confirm"><input type="checkbox" name="send_email" checked> Enviar también por correo a '+esc(o.email)+'</label>':'')+(!Number(o.is_test)?'<label class="admin-form-span reservation-confirm"><input type="checkbox" name="send_reminder" checked> '+(o.email?'Enviar un recordatorio por correo a las 72 h si sigue pendiente':'Preparar un recordatorio de WhatsApp a las 72 h de crear el enlace. El envío es manual.')+'</label>':'')+field('Fecha límite opcional · En blanco, hasta que se pague','expires_at','','','datetime-local'):methodSelect()+concept+field('Fecha y hora del movimiento','paid_at','','','datetime-local')+field('Referencia o justificante','reference','','maxlength="190"')+'<label class="admin-form-span">Observaciones<textarea name="notes" maxlength="1000"></textarea></label>')+(kind==='payments'?'<p class="admin-form-span" data-res-payment-help></p>':'')+(kind==='refunds'?'<label class="admin-form-span reservation-confirm"><input type="checkbox" name="confirmed" required> Confirmo que ya he realizado esta devolución fuera de la aplicación.</label>':''))+
+  box.innerHTML='<form class="admin-cash-order-form reservation-operation"><h3 class="admin-form-span">'+label+'</h3>'+(kind==='cancel'?'<p class="admin-form-span">Se liberarán las plazas. Los pagos recibidos se conservan y no se devuelve dinero automáticamente.</p><label class="admin-form-span">Motivo<textarea name="reason" required maxlength="1000"></textarea></label>':field('Importe (€)','amount_euros',previous.amount_euros||(amount/100).toFixed(2),'required min="0.01" step="0.01"','number')+(kind==='links'?'<p class="admin-form-span">'+(Number(data.withdrawn_cents)?'Puedes compartir el enlace ahora. No permitirá pagar mientras siga pendiente el intento anterior.':'Puedes enviar el enlace desde la app de WhatsApp o copiarlo. El correo es opcional.')+'</p>'+(o.email?'<label class="admin-form-span reservation-confirm"><input type="checkbox" name="send_email" checked> Enviar también por correo a '+esc(o.email)+'</label>':'')+(!Number(o.is_test)?'<label class="admin-form-span reservation-confirm"><input type="checkbox" name="send_reminder" checked> '+(o.email?'Enviar un recordatorio por correo a las 72 h si sigue pendiente':'Preparar un recordatorio de WhatsApp a las 72 h de crear el enlace. El envío es manual.')+'</label>':'')+field('Fecha límite opcional · En blanco, hasta que se pague','expires_at','','','datetime-local'):methodSelect()+concept+field('Fecha y hora del movimiento','paid_at','','','datetime-local')+field('Referencia o justificante','reference','','maxlength="190"')+'<label class="admin-form-span">Observaciones<textarea name="notes" maxlength="1000"></textarea></label>')+(kind==='payments'?'<p class="admin-form-span" data-res-payment-help></p>':'')+(kind==='refunds'?'<label class="admin-form-span reservation-confirm"><input type="checkbox" name="confirmed" required> Confirmo que ya he realizado esta devolución fuera de la aplicación.</label>':''))+
    '<div class="admin-cash-form-actions admin-form-span"><button type="submit" class="ticket-btn primary">'+label+'</button><button type="button" class="ticket-btn" data-res-operation-close>Cerrar</button></div></form>';
   var f=box.querySelector('form');for(var [k,v]of Object.entries(previous)){var el=f.elements.namedItem(k);if(el){if(el.type==='checkbox')el.checked=!!v;else el.value=v;}}f.querySelector('[data-res-operation-close]').onclick=()=>box.replaceChildren();f.querySelector('input,textarea')?.focus();
   if(kind==='payments'){

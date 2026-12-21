@@ -327,10 +327,16 @@
     return order.sales_channel === "cash" ? "Gestión manual · efectivo" : order.sales_channel === "manual_card" ? "Gestión manual · tarjeta" : "Compra web";
   }
 
+  function nativeChatUrl(phone, text) {
+    var recipient = phone ? "phone=" + encodeURIComponent(phone) : "";
+    var message = text ? (recipient ? "&" : "") + "text=" + encodeURIComponent(text) : "";
+    return "whatsapp://send?" + recipient + message;
+  }
+
   function orderContactUrl(order) {
     var phone = String(order.phone || "").replace(/\D/g, "").replace(/^00/, "");
     if (phone.length === 9 && /^[6-9]/.test(phone)) phone = "34" + phone;
-    return /^[1-9][0-9]{7,14}$/.test(phone) ? "https://wa.me/" + phone : "";
+    return /^[1-9][0-9]{7,14}$/.test(phone) ? nativeChatUrl(phone) : "";
   }
 
   function cashWhatsAppUrl(order) {
@@ -341,7 +347,7 @@
     var message = manualCard
       ? "Hola " + (order.name || "") + ",\n\nHemos reservado tus entradas para " + (order.event_title || "Perigallo") + ". Completa el pago seguro con tarjeta aquí:\n" + link + "\n\nLas entradas se emitirán automáticamente al confirmarse el pago."
       : "Hola " + (order.name || "") + ",\n\nAquí tienes tus entradas para " + (order.event_title || "Perigallo") + ".\n" + link;
-    return "https://wa.me/" + encodeURIComponent(phone) + "?text=" + encodeURIComponent(message);
+    return nativeChatUrl(phone, message);
   }
 
   function manualWhatsAppMode() { return document.body.getAttribute("data-whatsapp-delivery") === "manual"; }
@@ -365,7 +371,7 @@
     var data = ticketShareData(order);
     var modal = document.createElement("div");
     modal.className = "ticket-access-modal";
-    modal.innerHTML = '<div class="ticket-access-modal-card" role="dialog" aria-modal="true" aria-labelledby="ticket-share-title"><button type="button" class="ticket-access-modal-close" aria-label="Cerrar">×</button><section class="ticket-access-decision"><span class="ticket-eyebrow">Reenvío manual</span><h2 id="ticket-share-title">Compartir entradas</h2><p>Abre el mensaje en WhatsApp o cópialo para pegarlo en el chat que elijas. El envío lo confirmas tú en WhatsApp.</p><div class="ticket-form"><div class="ticket-field"><label for="ticket-share-phone">Teléfono de destino (con prefijo)</label><input id="ticket-share-phone" type="tel" value="' + escapeHtml(data.phone) + '" autocomplete="off"><small>Puedes cambiarlo para esta entrega. No modifica el teléfono del pedido.</small></div><div class="ticket-field"><label for="ticket-share-message">Mensaje y enlace de descarga</label><textarea id="ticket-share-message" rows="8">' + escapeHtml(data.message) + '</textarea></div></div><div class="ticket-actions"><a class="ticket-btn primary" data-share-web>Abrir WhatsApp Web</a><a class="ticket-btn" data-share-app target="_blank" rel="noopener noreferrer">Abrir WhatsApp móvil</a><button class="ticket-btn" type="button" data-share-copy>Copiar mensaje</button><button class="ticket-btn" type="button" data-share-link>Copiar enlace</button><a class="ticket-btn" href="' + escapeHtml(data.link) + '" target="_blank" rel="noopener noreferrer">Ver entradas</a></div><p role="status" aria-live="polite" data-share-status></p></section></div>';
+    modal.innerHTML = '<div class="ticket-access-modal-card" role="dialog" aria-modal="true" aria-labelledby="ticket-share-title"><button type="button" class="ticket-access-modal-close" aria-label="Cerrar">×</button><section class="ticket-access-decision"><span class="ticket-eyebrow">Reenvío manual</span><h2 id="ticket-share-title">Compartir entradas</h2><p>Abre el mensaje en WhatsApp o cópialo para pegarlo en el chat que elijas. El envío lo confirmas tú en WhatsApp.</p><div class="ticket-form"><div class="ticket-field"><label for="ticket-share-phone">Teléfono de destino (con prefijo)</label><input id="ticket-share-phone" type="tel" value="' + escapeHtml(data.phone) + '" autocomplete="off"><small>Puedes cambiarlo para esta entrega. No modifica el teléfono del pedido.</small></div><div class="ticket-field"><label for="ticket-share-message">Mensaje y enlace de descarga</label><textarea id="ticket-share-message" rows="8">' + escapeHtml(data.message) + '</textarea></div></div><div class="ticket-actions"><a class="ticket-btn primary" data-share-app>Abrir la app de WhatsApp</a><button class="ticket-btn" type="button" data-share-copy>Copiar mensaje</button><button class="ticket-btn" type="button" data-share-link>Copiar enlace</button><a class="ticket-btn" href="' + escapeHtml(data.link) + '" target="_blank" rel="noopener noreferrer">Ver entradas</a></div><p role="status" aria-live="polite" data-share-status></p></section></div>';
     var pdfLink = document.createElement('a');
     pdfLink.className = 'ticket-btn';pdfLink.textContent = 'Descargar PDF para adjuntar';
     pdfLink.href = '/api/orders/tickets/' + encodeURIComponent(order.public_token);
@@ -381,8 +387,7 @@
     function update() {
       var recipient = phone.value.replace(/\D/g, '').replace(/^00/, '');
       if (recipient.length === 9 && /^[67]/.test(recipient)) recipient = '34' + recipient;
-      modal.querySelector('[data-share-web]').href = 'https://web.whatsapp.com/send?' + (recipient ? 'phone=' + encodeURIComponent(recipient) + '&' : '') + 'text=' + encodeURIComponent(message.value);
-      modal.querySelector('[data-share-app]').href = 'https://wa.me/' + recipient + '?text=' + encodeURIComponent(message.value);
+      modal.querySelector('[data-share-app]').href = nativeChatUrl(recipient, message.value);
     }
     function close() { modal.remove(); if (trigger) trigger.focus(); }
     function copy(text) {
@@ -421,7 +426,7 @@
     var message = data.searchParams.get("text") || "";
     var modal = document.createElement("div");
     modal.className = "ticket-access-modal";
-    modal.innerHTML = '<div class="ticket-access-modal-card" role="dialog" aria-modal="true" aria-labelledby="local-payment-share-title"><button type="button" class="ticket-access-modal-close" aria-label="Cerrar">×</button><section class="ticket-access-decision"><span class="ticket-eyebrow">Prueba local · Sin envío</span><h2 id="local-payment-share-title">Enlace de pago por WhatsApp</h2><p>Este es el mensaje que prepara el panel para el cliente. En esta prueba puedes copiarlo y abrir el enlace en este ordenador.</p><div class="ticket-form"><div class="ticket-field"><label for="local-payment-phone">Teléfono de destino</label><input id="local-payment-phone" readonly value="' + escapeHtml(data.pathname.slice(1)) + '"></div><div class="ticket-field"><label for="local-payment-message">Mensaje preparado</label><textarea id="local-payment-message" readonly rows="9">' + escapeHtml(message) + '</textarea></div></div><div class="ticket-actions"><button type="button" class="ticket-btn" data-local-copy>Copiar mensaje</button><a class="ticket-btn primary" href="' + escapeHtml(manualCardPaymentUrl(order)) + '" target="_blank" rel="noopener">Probar enlace de pago</a></div><p data-local-copy-status role="status" aria-live="polite">El enlace localhost funciona en este ordenador. No se envía ningún WhatsApp ni se marca como entregado.</p></section></div>';
+    modal.innerHTML = '<div class="ticket-access-modal-card" role="dialog" aria-modal="true" aria-labelledby="local-payment-share-title"><button type="button" class="ticket-access-modal-close" aria-label="Cerrar">×</button><section class="ticket-access-decision"><span class="ticket-eyebrow">Prueba local · Sin envío</span><h2 id="local-payment-share-title">Enlace de pago por WhatsApp</h2><p>Este es el mensaje que prepara el panel para el cliente. En esta prueba puedes copiarlo y abrir el enlace en este ordenador.</p><div class="ticket-form"><div class="ticket-field"><label for="local-payment-phone">Teléfono de destino</label><input id="local-payment-phone" readonly value="' + escapeHtml(data.searchParams.get('phone') || '') + '"></div><div class="ticket-field"><label for="local-payment-message">Mensaje preparado</label><textarea id="local-payment-message" readonly rows="9">' + escapeHtml(message) + '</textarea></div></div><div class="ticket-actions"><button type="button" class="ticket-btn" data-local-copy>Copiar mensaje</button><a class="ticket-btn primary" href="' + escapeHtml(manualCardPaymentUrl(order)) + '" target="_blank" rel="noopener">Probar enlace de pago</a></div><p data-local-copy-status role="status" aria-live="polite">El enlace localhost funciona en este ordenador. No se envía ningún WhatsApp ni se marca como entregado.</p></section></div>';
     function close() { modal.remove(); if(trigger) trigger.focus(); }
     modal.querySelector('[aria-label="Cerrar"]').onclick = close;
     modal.addEventListener('keydown',function(e){ if(e.key === 'Escape') close(); });
@@ -459,7 +464,7 @@
     if (order.sales_channel === "cash" && order.cash_payment_status !== "paid" && !isClosedOrder(order) && !isExpiredReservation(order)) actions += '<button type="button" class="text-action" data-order-action="cash-payment" data-order-id="' + Number(order.id) + '">Registrar cobro</button>';
     if (order.sales_channel === "cash" && !isClosedOrder(order) && !isExpiredReservation(order)) actions += '<button type="button" class="text-action" data-order-action="send-cash" data-order-id="' + Number(order.id) + '">' + ((order.cash_payment_status === "paid" || order.order_status === "confirmed") ? "Abrir WhatsApp" : "Enviar reserva") + '</button>';
     var contactUrl = orderContactUrl(order);
-    if (contactUrl) actions += '<a class="text-action" href="' + escapeHtml(contactUrl) + '" target="_blank" rel="noopener noreferrer">Abrir chat de WhatsApp</a>';
+    if (contactUrl) actions += '<a class="text-action" href="' + escapeHtml(contactUrl) + '">Abrir chat de WhatsApp</a>';
     if (canOpenPayment(order)) actions += '<a class="text-action" href="' + escapeHtml(manualCardPaymentUrl(order)) + '" target="_blank" rel="noopener noreferrer">Abrir enlace de pago</a><button type="button" class="text-action" data-order-action="copy-payment-link" data-order-id="' + Number(order.id) + '">Copiar enlace de pago</button><button type="button" class="text-action" data-order-action="send-manual-card" data-order-id="' + Number(order.id) + '">Preparar pago en WhatsApp</button>';
     if (!isClosedOrder(order)) actions += '<button type="button" class="text-action" data-order-action="cancel" data-order-id="' + Number(order.id) + '">Cancelar</button>';
     if (!isClosedOrder(order) && (order.payment_status === "paid" || order.status === "paid")) actions += '<button type="button" class="text-action" data-order-action="refund" data-order-id="' + Number(order.id) + '">Registrar devolución</button>';
@@ -729,7 +734,7 @@
           render(search.value);
         }).catch(function (error) { if (sequence === salesLoadSequence) renderPageError(error.message); });
       }
-      if(window.PerigalloReservations)window.PerigalloReservations.init({root:root,session:sessionData,read:request,request:jsonRequest,selectedEvent:function(){return selectedSalesEvent;},error:renderPageError,onChange:function(data){
+      if(window.PerigalloReservations)window.PerigalloReservations.init({root:root,session:sessionData,read:request,request:jsonRequest,chatUrl:nativeChatUrl,selectedEvent:function(){return selectedSalesEvent;},error:renderPageError,onChange:function(data){
         var eventId=Number(data.items?.[0]?.event_id);if(eventId&&eventId!==selectedSalesEvent){salesEvent.value=String(eventId);salesEvent.dispatchEvent(new Event('change'));return;}
         var index=state.orders.findIndex(function(o){return Number(o.id)===Number(data.order.id);});if(index>=0)state.orders[index]=Object.assign({},state.orders[index],data.order);else state.orders.unshift(data.order);render(search.value);
       }});
@@ -1352,13 +1357,13 @@
           if (!items.length) { setCashStatus("Selecciona al menos una entrada."); return; }
           var submit = form.querySelector('[type="submit"]');
           var payload = { event_id: Number(form.event_id.value), first_name: form.first_name.value.trim(), last_name: form.last_name.value.trim(), phone: form.phone.value.trim(), cash_payment_status: form.cash_payment_status.value, payment_flow: form.payment_flow.value, reservation_expires_at: form.reservation_expires_at.value, cash_discount_euros: form.cash_discount_euros.value, cash_payment_notes: form.cash_payment_notes.value.trim(), inventory_mode: form.inventory_mode.value, attendees: cashAttendeesPayload(), items: items };
-          var popup = window.open("about:blank", "perigallo-cash-whatsapp");
           submit.disabled = true;
           setCashStatus("Generando pedido…");
           jsonRequest(api + "/admin/cash-orders", "POST", payload).then(function (result) {
-            if (popup) popup.location.replace(result.whatsapp_url); else window.open(result.whatsapp_url, "_blank", "noopener");
+            var draft = new URL(result.whatsapp_url);
             form.reset(); renderCashTicketLines(); closeCashModal(); reload();
-          }).catch(function (error) { if (popup) popup.close(); setCashStatus(error.message || "No se ha podido generar el pedido."); }).finally(function () { submit.disabled = false; });
+            window.location.assign(nativeChatUrl(draft.pathname.slice(1).replace(/^00/, ""), draft.searchParams.get("text")));
+          }).catch(function (error) { setCashStatus(error.message || "No se ha podido generar el pedido."); }).finally(function () { submit.disabled = false; });
         });
         if (editForm) editForm.addEventListener("submit", function (event) {
           event.preventDefault();
@@ -1411,13 +1416,13 @@
           if (action === "send-manual-card") {
             var paymentOrder = state.orders.find(function (order) { return Number(order.id) === id; });
             if (!paymentOrder || !canOpenPayment(paymentOrder)) return;
-            window.open(cashWhatsAppUrl(paymentOrder), "_blank", "noopener");
+            window.location.assign(cashWhatsAppUrl(paymentOrder));
             return;
           }
           if (!id || !window.confirm(actionMessage(action))) return;
           if (action === "send-cash") {
             var cashOrder = (state.orders || []).find(function (order) { return Number(order.id) === id; });
-            if (cashOrder) window.open(cashWhatsAppUrl(cashOrder), "_blank", "noopener");
+            if (cashOrder) window.location.assign(cashWhatsAppUrl(cashOrder));
             return;
           }
           var holdedConfirmation = false;
