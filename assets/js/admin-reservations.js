@@ -56,6 +56,7 @@ function whatsAppUrl(phone,text,mobile=false){
  var digits=whatsAppPhone(phone);
  return (mobile?'https://wa.me/'+digits+'?text=':'https://web.whatsapp.com/send?phone='+digits+'&text=')+encodeURIComponent(text);
 }
+function canOpenWhatsApp(phone){return /^[1-9]\d{6,14}$/.test(whatsAppPhone(phone));}
 var cashPurposes={deposit:'Señal',advance:'Adelanto'};
 function paymentPurpose(payment){
  return payment.method==='cash'&&payment.kind!=='refund'&&Object.hasOwn(cashPurposes,payment.cash_purpose)?cashPurposes[payment.cash_purpose]:'';
@@ -102,11 +103,39 @@ function reminderLabel(l){
 function isChristmasReservation(data){
  return data.items?.[0]?.event_slug==='navidad-2026';
 }
+function christmasName(o){return o.first_name?.trim()||o.name.trim().split(/\s+/)[0];}
+function christmasAmount(cents){return money(cents).replace(/(,00)?\s€$/,' €');}
+function paymentUnderReview(data){
+ return !!(Number(data.processing_cents)||Number(data.withdrawn_cents)||Number(data.order.review_cents)||Number(data.order.credit_cents));
+}
+function christmasBalance(data){
+ var o=data.order,due=Number(o.outstanding_cents);
+ if(!isChristmasReservation(data)||!Array.isArray(data.links)||!['confirmed','pending'].includes(o.occupancy_status)||
+    !Number.isSafeInteger(due)||due<=0||o.economic_status==='paid'||paymentUnderReview(data))return null;
+ var active=activeLinks(data);
+ if(!active.length)return {due,link:null};
+ var link=active[0];
+ if(active.length!==1||link.status!=='pending'||link.waiting_for_previous||link.withdrawn||
+    !link.url||Number(link.amount_cents)!==due)return null;
+ return {due,link};
+}
+function christmasPaymentMessage(o,link){
+ var lines=[
+  '¡Hola, '+christmasName(o)+'! 🎄',
+  'Te escribimos desde Perigallo, en Finca La Llaguna. Como te adelantamos, aquí tienes el enlace para completar el pago de la comida de Navidad del 25 de diciembre.',
+  'El importe pendiente es de '+christmasAmount(link.amount_cents)+'.',
+  link.url
+ ];
+ if(link.expires_at)lines.push('El enlace es válido hasta el '+link.expires_at.slice(0,10).split('-').reverse().join('/')+' a las '+link.expires_at.slice(11,16)+'.');
+ lines.push('Si ya has pagado o ves el cargo pendiente en tu banco, no repitas el pago. Si tienes alguna duda, escríbenos por aquí.',
+  '¡Muchas gracias y felices fiestas! 😊');
+ return lines.join('\n\n');
+}
 function ticketMessage(o){
  return 'Tus entradas y códigos QR: '+new URL('/entradas/pedido/?token='+encodeURIComponent(o.public_token),location.origin).href;
 }
 function christmasMessage(data){
- var o=data.order,name=o.first_name?.trim()||o.name.trim().split(/\s+/)[0];
+ var o=data.order,name=christmasName(o);
  var people=Number(o.ticket_quantity),children=Number(o.child_quantity),adults=people-children;
  var menus=[];
  if(adults)menus.push(adults+(adults===1?' menú de adulto':' menús de adulto'));
@@ -119,13 +148,12 @@ function christmasMessage(data){
   'Te escribimos desde Perigallo, en Finca La Llaguna, por '+reservation+' para la comida de Navidad del 25 de diciembre'+(o.reservation_time?' a las '+o.reservation_time:'')+'.',
   '¿Nos confirmas que '+seats+', con '+menus.join(' y ')+'? Si hay algún cambio, dínoslo por aquí.'
  ];
- var amount=cents=>money(cents).replace(/(,00)?\s€$/,' €');
- var total=amount(o.total_cents),paid=Number(o.paid_cents),due=Number(o.outstanding_cents);
- if(Number(data.processing_cents)||Number(data.withdrawn_cents)||Number(o.review_cents)||Number(o.credit_cents)){
+ var total=christmasAmount(o.total_cents),paid=Number(o.paid_cents),due=Number(o.outstanding_cents);
+ if(paymentUnderReview(data)){
   lines.push('Estamos revisando el pago de la reserva. De momento, no hace falta que hagas ningún otro pago.');
  }else if(due>0){
-  var balance=due===100?'queda 1 € pendiente.':'quedan '+amount(due)+' pendientes.';
-  lines.push('El total de la reserva es de '+total+'. '+(paid?(single?'Ya has abonado ':'Ya habéis abonado ')+amount(paid)+' y '+balance:'Aún no hemos recibido ningún pago.'));
+  var balance=due===100?'queda 1 € pendiente.':'quedan '+christmasAmount(due)+' pendientes.';
+  lines.push('El total de la reserva es de '+total+'. '+(paid?(single?'Ya has abonado ':'Ya habéis abonado ')+christmasAmount(paid)+' y '+balance:'Aún no hemos recibido ningún pago.'));
   lines.push('Mañana te enviaremos por aquí el enlace para completar el pago.');
  }else{
   lines.push(invitation(o)?'No queda ningún importe pendiente.':'La reserva de '+total+' ya está pagada en su totalidad.');
@@ -136,6 +164,7 @@ function christmasMessage(data){
 }
 function whatsAppMessage(data,link){
  if(!link&&isChristmasReservation(data))return christmasMessage(data);
+ if(link&&christmasBalance(data)?.link===link)return christmasPaymentMessage(data.order,link);
  var o=data.order,confirmed=o.occupancy_status==='confirmed',message='Hola '+o.name+',\n\n'+(confirmed?'Tu reserva está confirmada':'Tu solicitud de reserva está pendiente de confirmación')+' en Perigallo para '+o.event_title+'.'+(data.items?.[0]?.event_starts_at?'\nFecha: '+(o.reservation_time?data.items[0].event_starts_at.slice(0,10):data.items[0].event_starts_at):'')+(o.reservation_time?'\nHora de la reserva: '+o.reservation_time:'')+'\nReferencia: '+o.redsys_order+'\nPersonas: '+Number(o.ticket_quantity)+'\nTotal: '+money(o.total_cents)+'\nPagado: '+money(o.paid_cents)+'\nPendiente: '+money(o.outstanding_cents);
  if(data.items?.length){
   var groups=new Map();
@@ -510,8 +539,8 @@ function init(options){
   };
  }
  function shareWhatsApp(data,{link,payment,reminder}={}){
-  var o=data.order,canOpen=/^[1-9]\d{6,14}$/.test(whatsAppPhone(o.phone));
-  var christmas=!link&&!payment&&!reminder&&isChristmasReservation(data);
+  var o=data.order,canOpen=canOpenWhatsApp(o.phone);
+  var christmas=!payment&&!reminder&&isChristmasReservation(data);
   var mobile=!!(payment||reminder||christmas)&&/Android|iPhone|iPad|iPod/i.test(navigator.userAgent);
   var title=reminder?'Recordatorio de pago':payment?'Justificante de pago':link?'Enviar enlace de pago':'Confirmación de reserva';
   var instructions=canOpen?'Revisa el mensaje para '+esc(o.phone)+' y confirma el envío en WhatsApp.':'Revisa el teléfono de la reserva. Puedes copiar el mensaje y enviarlo manualmente.';
@@ -549,10 +578,61 @@ function init(options){
   modal.querySelector('[data-res-share-back]').onclick=()=>showDetail(data);
   message('Preparar o abrir el mensaje no lo marca como enviado.');
   // Keep the editable draft available if the browser blocks the new tab.
-  if(christmas&&web)web.click();
+  if(christmas&&!link&&web)web.click();
+  return web;
+ }
+ async function prepareChristmasPayment(data,button){
+  var o=data.order,path='/api/admin/reservations/'+o.id;
+  button.disabled=true;
+  var popup=null;
+  try{
+   // Open inside the user gesture, before the balance check, including on mobile Safari.
+   if(canOpenWhatsApp(o.phone))popup=window.open('about:blank','_blank');
+   if(popup){
+    popup.opener=null;
+    popup.document.body.textContent='Comprobando el saldo de la reserva…';
+   }
+   var fresh=await read(path);
+   if(!button.isConnected)return;
+   var balance=christmasBalance(fresh);
+   var selected=button.dataset.resWhatsappLink;
+   if(!balance||balance.due!==Number(o.outstanding_cents)||whatsAppPhone(fresh.order.phone)!==whatsAppPhone(o.phone)||
+      (selected&&String(balance.link?.id)!==selected)){
+    showDetail(fresh);
+    message('La reserva ha cambiado. Revisa los datos actualizados antes de continuar.');
+    return;
+   }
+   if(!balance.link){
+    fresh=await api(path+'/links','POST',{
+     amount_euros:(balance.due/100).toFixed(2),request_id:crypto.randomUUID(),
+     expected_revision:fresh.order.reservation_revision,send_email:false,send_reminder:false
+    });
+    options.onChange(fresh);
+    if(!button.isConnected)return;
+   }
+   var link=christmasBalance(fresh)?.link;
+   if(!link||Number(link.amount_cents)!==balance.due||whatsAppPhone(fresh.order.phone)!==whatsAppPhone(o.phone)){
+    showDetail(fresh);
+    message('Revisa el saldo y los enlaces de pago de la reserva.','error');
+    return;
+   }
+   var web=shareWhatsApp(fresh,{link});
+   if(web&&popup&&!popup.closed){
+    popup.location.replace(web.href);
+    popup=null;
+   }
+  }catch(error){
+   if(button.isConnected)message(error.message,'error');
+  }finally{
+   if(popup&&!popup.closed)popup.close();
+   if(button.isConnected)button.disabled=false;
+  }
  }
  function showDetail(data,saved){
   detail=data;var o=data.order,closed=['cancelled','expired'].includes(o.occupancy_status),canPay=!closed&&Number(o.outstanding_cents)>0;
+  var balance=christmasBalance(data);
+  var payByChat=balance?'<button type="button" class="ticket-btn" data-res-chat-balance>Pago por WhatsApp · '+christmasAmount(balance.due)+'</button>':'';
+  var splitBalance=canPay&&isChristmasReservation(data)&&!balance&&!paymentUnderReview(data)&&activeLinks(data).length>0;
   var withReceipts=data.payments.some(p=>p.receipt_url);
   var payments=data.payments.map(p=>paymentRow(p,withReceipts)).join('');
   var links=data.links.map(l=>'<li><div><strong>'+money(l.amount_cents)+'</strong><span>'+esc(linkLabel(l))+'</span><small>Creado '+esc(l.created_at)+(l.expires_at?' · Vence '+esc(l.expires_at):' · Sin caducidad automática')+'</small><small>'+esc(({sent:'Correo aceptado para envío',failed:'Correo no enviado',pending:'Envío en curso o pendiente de comprobación'})[l.email_status]||'Sin envío de correo')+'</small><small>'+esc(reminderLabel(l))+'</small></div><div class="reservation-row-actions">'+
@@ -566,12 +646,15 @@ function init(options){
    }).join('')+'</section><div class="reservation-balance">'+[['Total reserva',o.total_cents],['Pagado',o.paid_cents],['Pendiente',o.outstanding_cents]].map(([l,v])=>'<div><span>'+l+'</span><strong>'+money(v)+'</strong></div>').join('')+'</div>'+
    (Number(o.refunded_cents)?'<p>Devoluciones registradas: '+money(o.refunded_cents)+'</p>':'')+(Number(o.credit_cents)||Number(o.review_cents)?'<p class="is-error">Pago que requiere revisión: '+money(o.review_cents||o.credit_cents)+'. Revisa el historial antes de registrar nuevos cobros.</p>':'')+
    (Number(data.withdrawn_cents)?'<p class="reservation-processing">Enlace desactivado. Redsys aún debe resolver '+money(data.withdrawn_cents)+'. Puedes preparar otra solicitud. Si llega el cobro anterior, se cancelará la nueva solicitud. Si se descarta, se habilitará el nuevo enlace.</p>':Number(data.processing_cents)?'<p class="reservation-processing">Hay '+money(data.processing_cents)+' en curso en la pasarela. Ese importe queda reservado hasta que se confirme el resultado.</p>':'')+
-   '<div class="reservation-row-actions">'+(!closed?'<button type="button" class="ticket-btn" data-res-whatsapp>Confirmación por WhatsApp</button>':'')+(canPay?'<button type="button" class="ticket-btn primary" data-res-operation="payments">Registrar pago manual</button><button type="button" class="ticket-btn" data-res-operation="links">Generar enlace de pago</button>':'')+(!closed?'<button type="button" class="text-action" data-res-operation="cancel">Cancelar reserva</button>':'')+(session.is_owner&&Number(o.paid_cents)>0?'<button type="button" class="text-action" data-res-operation="refunds">Registrar devolución</button>':'')+(o.economic_status==='paid'&&!closed?'<a class="ticket-btn" target="_blank" rel="noopener" href="/entradas/pedido/?token='+encodeURIComponent(o.public_token)+'">Ver entradas</a>':'')+'<button type="button" class="text-action" data-res-refresh>Actualizar ficha</button></div><div data-res-operation-form></div>'+
+   (splitBalance?'<p class="reservation-processing">Hay enlaces activos por otros importes. Revísalos en «Enlaces de pago» antes de solicitar el saldo completo.</p>':'')+
+   '<div class="reservation-row-actions">'+(!closed?'<button type="button" class="ticket-btn" data-res-whatsapp>Confirmación por WhatsApp</button>':'')+payByChat+
+   (canPay?'<button type="button" class="ticket-btn primary" data-res-operation="payments">Registrar pago manual</button><button type="button" class="ticket-btn" data-res-operation="links">Generar enlace de pago</button>':'')+(!closed?'<button type="button" class="text-action" data-res-operation="cancel">Cancelar reserva</button>':'')+(session.is_owner&&Number(o.paid_cents)>0?'<button type="button" class="text-action" data-res-operation="refunds">Registrar devolución</button>':'')+(o.economic_status==='paid'&&!closed?'<a class="ticket-btn" target="_blank" rel="noopener" href="/entradas/pedido/?token='+encodeURIComponent(o.public_token)+'">Ver entradas</a>':'')+'<button type="button" class="text-action" data-res-refresh>Actualizar ficha</button></div><div data-res-operation-form></div>'+
    '<section class="reservation-history"><h3>Historial de pagos</h3>'+(payments?'<div class="reservation-table-wrap"><table class="reservation-table reservation-ledger"><thead><tr><th>Fecha y hora</th><th>Método</th><th>Importe</th><th>Referencia / notas</th>'+(withReceipts?'<th>Justificante</th>':'')+'</tr></thead><tbody>'+payments+'</tbody></table></div>':'<p>No se ha registrado ningún pago.</p>')+'</section>'+
    '<section class="reservation-history"><h3>Enlaces de pago</h3>'+(links?'<ul class="reservation-links">'+links+'</ul>':'<p>No hay enlaces de pago.</p>')+'</section>'+
    '<section class="reservation-history"><h3>Observaciones internas</h3><p>'+esc(o.cash_payment_notes||'Sin observaciones.')+'</p></section><details class="reservation-history"><summary>Actividad de la reserva</summary>'+data.history.map(h=>'<p><time>'+esc(h.created_at)+'</time> · '+esc(h.actor)+' · '+esc(({reservation_email_requested:'Correo de reserva solicitado',reservation_created:'Reserva creada',reservation_updated:'Reserva modificada',reservation_payment_recorded:'Pago manual registrado',reservation_online_payment_confirmed:'Pago online confirmado',reservation_payment_link_created:'Enlace creado',reservation_cancelled:'Reserva cancelada',reservation_refund_recorded:'Devolución registrada',reservation_payment_link_cancelled:'Enlace cancelado',reservation_link_withdrawn:'Enlace desactivado a la espera de Redsys',reservation_payment_attempt_reconciled:'Intento cerrado tras comprobación en Redsys',reservation_online_payment_review:'Pago online pendiente de revisión'})[h.action]||h.action)+'</p>').join('')+'</details>',editAction);
   detail=data;
   modal.querySelector('[data-res-whatsapp]')?.addEventListener('click',()=>shareWhatsApp(data));
+  modal.querySelector('[data-res-chat-balance]')?.addEventListener('click',e=>prepareChristmasPayment(data,e.currentTarget));
   modal.querySelectorAll('[data-res-reminder]').forEach(b=>b.onclick=async()=>{
    b.disabled=true;
    try{
@@ -582,7 +665,11 @@ function init(options){
     shareWhatsApp(fresh,{link,reminder:true});
    }catch(error){b.disabled=false;message(error.message,'error');}
   });
-  modal.querySelectorAll('[data-res-whatsapp-link]').forEach(b=>b.onclick=()=>shareWhatsApp(data,{link:data.links.find(l=>String(l.id)===b.dataset.resWhatsappLink)}));
+  modal.querySelectorAll('[data-res-whatsapp-link]').forEach(b=>b.onclick=()=>{
+   var link=data.links.find(l=>String(l.id)===b.dataset.resWhatsappLink);
+   if(balance?.link===link)return prepareChristmasPayment(data,b);
+   shareWhatsApp(data,{link});
+  });
   modal.querySelectorAll('[data-res-receipt]').forEach(b=>b.onclick=()=>{
    var payment=data.payments.find(p=>String(p.id)===b.dataset.resReceipt);
    if(payment?.receipt_url)shareWhatsApp(data,{payment});
@@ -668,5 +755,5 @@ function init(options){
  entry?.addEventListener('click',async()=>{trigger=entry;entry.disabled=true;try{await loadMeta();editForm(null);}catch(e){options.error(e.message);}finally{entry.disabled=false;}});
  return {open};
 }
-window.PerigalloReservations={init,table,summary,actions,pill,childMenus,whatsAppMessage,whatsAppUrl,receiptMessage,reminderMessage,reminderLabel,availableForLink,cancelAction};
+window.PerigalloReservations={init,table,summary,actions,pill,childMenus,whatsAppMessage,whatsAppUrl,christmasBalance,receiptMessage,reminderMessage,reminderLabel,availableForLink,cancelAction};
 })();

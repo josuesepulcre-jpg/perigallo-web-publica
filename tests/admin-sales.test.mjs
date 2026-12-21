@@ -206,3 +206,36 @@ test('Navidad ajusta el saludo, la hora, los menús y el saldo a cada reserva',(
   assert.doesNotMatch(ui.whatsAppMessage(data),/Mañana|completar el pago/);
  }
 });
+
+test('el mensaje de saldo de Navidad usa solo el importe y el enlace de esa reserva',()=>{
+ const ui=ctx.window.PerigalloReservations;
+ const link={id:12,status:'pending',amount_cents:'19600',url:'https://example.test/entradas/pago-reserva/?token=demo-12'};
+ const data={...christmas,links:[{status:'paid',amount_cents:12000},link]};
+ const balance=ui.christmasBalance(data);
+ assert.equal(balance.due,19600);
+ assert.equal(balance.link,link);
+ const text=ui.whatsAppMessage(data,link);
+ assert.match(text,/¡Hola, Eva!.*Perigallo.*Finca La Llaguna.*25 de diciembre.*196 €.*no repitas el pago/s);
+ assert.ok(text.split('\n').includes(link.url));
+ assert.doesNotMatch(text,/Mañana|120 €|316 €|Ejemplo|secret|null|undefined|válido hasta/);
+ const other={...link,amount_cents:5325,expires_at:'2026-12-24 20:15:00',url:'https://example.test/entradas/pago-reserva/?token=otra'};
+ const another=ui.whatsAppMessage({...christmas,order:{...christmas.order,first_name:'Luz',outstanding_cents:5325},links:[other]},other);
+ assert.match(another,/Luz.*53,25 €.*token=otra.*24\/12\/2026 a las 20:15/s);
+ assert.doesNotMatch(another,/Eva|demo-12|196 €/);
+});
+
+test('la acción de saldo solo prepara un enlace por el total pendiente y no sustituye pagos parciales',()=>{
+ const ui=ctx.window.PerigalloReservations;
+ const data={...christmas,links:[{status:'paid'},{status:'cancelled'},{status:'expired'},{status:'failed'}]};
+ assert.equal(ui.christmasBalance(data).link,null);
+ assert.equal(ui.christmasBalance(data).due,19600);
+ const link={status:'pending',amount_cents:19600,url:'https://example.test/pago'};
+ for(const change of [{occupancy_status:'expired'},{occupancy_status:'cancelled'},{outstanding_cents:0},{economic_status:'paid'},{review_cents:1},{credit_cents:1}]){
+  assert.equal(ui.christmasBalance({...data,order:{...data.order,...change}}),null);
+ }
+ for(const change of [{processing_cents:1},{withdrawn_cents:1},{items:[{event_slug:'ano-nuevo-2027'}]},
+  {links:[link,link]},...[{status:'processing'},{amount_cents:10000},{amount_cents:20000},{waiting_for_previous:true},{withdrawn:true},{url:null}]
+    .map(values=>({links:[{...link,...values}]}))]){
+  assert.equal(ui.christmasBalance({...data,...change}),null);
+ }
+});
