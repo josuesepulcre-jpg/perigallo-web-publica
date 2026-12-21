@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 const source = readFileSync(new URL('../assets/js/admin-backoffice.js', import.meta.url), 'utf8');
 const ctx = vm.createContext({Intl, Date, URL, window: {location: {origin:'https://example.test', hostname:'example.test'}}, document:{addEventListener:()=>{},body:{getAttribute:()=> 'manual'}}});
 // Exercise the real closure functions without starting the browser UI or making API calls.
-vm.runInContext(source.replace('  initTicketShare();', `  globalThis.sales = {isFiscalOrder, billingOrderRow, isClosedOrder, isDoorPaymentPending, isExpiredReservation, isPendingReservation, isSoldOrder, canOpenPayment, salesOrderMatches, orderOrigin, orderNotes, orderContactUrl, orderActions, renderOrdersRows, renderCalendarBookings, reservationDateText, eventCard}; state.session = {role:'admin'}; return;\n  initTicketShare();`), ctx);
+vm.runInContext(source.replace('  initTicketShare();', `  globalThis.sales = {isFiscalOrder, billingOrderRow, isClosedOrder, isDoorPaymentPending, isExpiredReservation, isPendingReservation, isSoldOrder, canOpenPayment, salesOrderMatches, orderOrigin, orderNotes, orderContactUrl, nativeChatUrl, cashWhatsAppUrl, orderActions, renderOrdersRows, renderCalendarBookings, reservationDateText, eventCard}; state.session = {role:'admin'}; return;\n  initTicketShare();`), ctx);
 vm.runInContext(readFileSync(new URL('../assets/js/admin-reservations.js', import.meta.url), 'utf8'), ctx);
 ctx.location = ctx.window.location;
 const s = ctx.sales;
@@ -52,9 +52,19 @@ test('buyer contact and origin are readable, escaped and do not expose internal 
  assert.match(html,/&lt;script&gt;/);
  assert.match(html,/Contacto: \+34 600 000 000/);
  assert.match(html,/Reserva pendiente de pago/);
- assert.equal(s.orderContactUrl({phone:'0034 600 000 000'}),'https://wa.me/34600000000');
- assert.equal(s.orderContactUrl({phone:'600 000 000'}),'https://wa.me/34600000000');
+ assert.equal(s.orderContactUrl({phone:'0034 600 000 000'}),'whatsapp://send?phone=34600000000');
+ assert.equal(s.orderContactUrl({phone:'600 000 000'}),'whatsapp://send?phone=34600000000');
  assert.equal(s.orderContactUrl({phone:'sin teléfono'}),'');
+});
+test('el panel abre la app instalada con el destinatario, los saltos y el enlace de pago intactos',()=>{
+ const native=new URL(s.cashWhatsAppUrl({...pending,name:'Inés & José'}));
+ assert.equal(native.protocol,'whatsapp:');
+ assert.equal(native.hostname,'send');
+ assert.equal(native.searchParams.get('phone'),'34600000000');
+ assert.match(native.searchParams.get('text'),/Inés & José,\n\n.*token=test-token&pay=1/s);
+ const html=s.orderActions(paid);
+ assert.match(html,/href="whatsapp:\/\/send\?phone=34600000000">Abrir chat/);
+ assert.doesNotMatch(html,/web\.whatsapp\.com|wa\.me\//);
 });
 test('cash collection is not presented as proof of WhatsApp delivery',()=>{
  const html=s.renderOrdersRows([{...paid,sales_channel:'cash',cash_payment_status:'paid'}],false);
@@ -182,7 +192,9 @@ test('Navidad prepara la reconfirmación con los importes de la ficha y sin enla
  for(const part of ['¡Hola, Eva!','Perigallo, en Finca La Llaguna','25 de diciembre','¿Nos confirmas que seréis 6 personas, con 4 menús de adulto y 2 menús infantiles?',
   '316 €','Ya habéis abonado 120 € y quedan 196 € pendientes.','Mañana te enviaremos por aquí el enlace para completar el pago.'])assert.ok(text.includes(part),part);
  assert.doesNotMatch(text,/Ejemplo|https?:|secret|R-1/);
- for(const mobile of [false,true])assert.equal(new URL(ui.whatsAppUrl('600 000 000',text,mobile)).searchParams.get('text'),text);
+ const chat=new URL(s.nativeChatUrl('34600000000',text));
+ assert.equal(chat.protocol,'whatsapp:');
+ assert.equal(chat.searchParams.get('text'),text);
  const link={amount_cents:5000,url:'https://example.test/pago'};
  const payment=ui.whatsAppMessage(christmas,link);
  assert.ok(payment.includes(link.url));assert.doesNotMatch(payment,/Mañana/);
@@ -217,6 +229,10 @@ test('el mensaje de saldo de Navidad usa solo el importe y el enlace de esa rese
  const text=ui.whatsAppMessage(data,link);
  assert.match(text,/¡Hola, Eva!.*Perigallo.*Finca La Llaguna.*25 de diciembre.*196 €.*no repitas el pago/s);
  assert.ok(text.split('\n').includes(link.url));
+ const chat=new URL(s.nativeChatUrl('34600000000',text));
+ assert.equal(chat.protocol,'whatsapp:');
+ assert.equal(chat.searchParams.get('phone'),'34600000000');
+ assert.equal(chat.searchParams.get('text'),text);
  assert.doesNotMatch(text,/Mañana|120 €|316 €|Ejemplo|secret|null|undefined|válido hasta/);
  const other={...link,amount_cents:5325,expires_at:'2026-12-24 20:15:00',url:'https://example.test/entradas/pago-reserva/?token=otra'};
  const another=ui.whatsAppMessage({...christmas,order:{...christmas.order,first_name:'Luz',outstanding_cents:5325},links:[other]},other);
