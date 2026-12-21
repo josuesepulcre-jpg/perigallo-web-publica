@@ -46,6 +46,7 @@ $r=$t->adminUpdateReservation($id,$edit,'qa',true);
 check($r['order']['total_cents'],23950,'adult rates, invitation and children');
 check($r['order']['outstanding_cents'],17950,'deposit retained');
 check($r['order']['child_quantity'],2,'counts refreshed after save');
+check(array_unique(array_column($r['items'],'event_slug')),['hora-cero-2026'],'all menu groups identify the event for the confirmation message');
 check($r['order']['invited_quantity'],1,'one invited adult in a partially paid group');
 check($r['order']['invited_child_quantity'],0,'paid children are not invitations');
 check($r['links'][0]['status'],'cancelled','old amount cannot be collected');

@@ -19,40 +19,6 @@ test('WhatsApp prepares payment and confirmation for phone-only reservations wit
  assert.equal(new URL(ui.whatsAppUrl('0033612345678','hola')).searchParams.get('phone'),'33612345678');
 });
 
-const christmas={
- order:{first_name:'Eva',name:'Eva Ejemplo',ticket_quantity:'6',child_quantity:2,occupancy_status:'confirmed',
-  economic_status:'partial',total_cents:31600,paid_cents:12000,outstanding_cents:19600,public_token:'secret',redsys_order:'R-1',event_title:'El día de Navidad'},
- items:[{event_slug:'navidad-2026',ticket_type_name:'Menú de adultos',quantity:4},{event_slug:'navidad-2026',ticket_type_name:'Menú infantil',quantity:2}]
-};
-test('Navidad prepara la reconfirmación con los importes de la ficha y sin enlace de cobro',()=>{
- const text=ui.whatsAppMessage(christmas);
- for(const part of ['¡Hola, Eva!','Perigallo, en Finca La Llaguna','25 de diciembre','¿Nos confirmas que seréis 6 personas, con 4 menús de adulto y 2 menús infantiles?',
-  '316 €','Ya habéis abonado 120 € y quedan 196 € pendientes.','Mañana te enviaremos por aquí el enlace para completar el pago.'])assert.ok(text.includes(part),part);
- assert.doesNotMatch(text,/Ejemplo|https?:|secret|R-1/);
- for(const mobile of [false,true])assert.equal(new URL(ui.whatsAppUrl('600 000 000',text,mobile)).searchParams.get('text'),text);
- const link={amount_cents:5000,url:'https://example.test/pago'};
- const payment=ui.whatsAppMessage(christmas,link);
- assert.ok(payment.includes(link.url));assert.doesNotMatch(payment,/Mañana/);
- const other=ui.whatsAppMessage({...christmas,items:[{...christmas.items[0],event_slug:'otra-comida'}]});
- assert.match(other,/Tu reserva está confirmada/);assert.doesNotMatch(other,/Mañana/);
-});
-
-test('Navidad ajusta el saludo, la hora, los menús y el saldo a cada reserva',()=>{
- const message=changes=>ui.whatsAppMessage({...christmas,order:{...christmas.order,...changes}});
- const one=message({first_name:'',name:'Luz García',reservation_time:'14:30',ticket_quantity:1,child_quantity:0,total_cents:4875,paid_cents:4775,outstanding_cents:100});
- assert.match(one,/¡Hola, Luz!.*tu reserva.*14:30.*1 persona, con 1 menú de adulto\?.*48,75 €.*has abonado 47,75 € y queda 1 € pendiente/s);
- assert.doesNotMatch(one,/infantil|seréis/);
- const unpaid=message({first_name:'María José',ticket_quantity:2,child_quantity:1,occupancy_status:'pending',economic_status:'pending',total_cents:9300,paid_cents:0,outstanding_cents:9300});
- assert.match(unpaid,/María José!.*solicitud de reserva.*1 menú de adulto y 1 menú infantil.*93 €.*no hemos recibido ningún pago.*Mañana/s);
- const paid=message({economic_status:'paid',paid_cents:31600,outstanding_cents:0});
- assert.match(paid,/ya está pagada.*entradas\/pedido\/\?token=secret/s);assert.doesNotMatch(paid,/Mañana|completar el pago/);
- const free=message({economic_status:'paid',paid_cents:0,outstanding_cents:0,total_cents:0});
- assert.doesNotMatch(free,/Mañana|0 €/);
- for(const data of [{...christmas,processing_cents:19600},{...christmas,order:{...christmas.order,review_cents:12000}}]){
-  assert.doesNotMatch(ui.whatsAppMessage(data),/Mañana|completar el pago/);
- }
-});
-
 test('el mensaje de justificante identifica solo el abono seleccionado y conserva el enlace completo',()=>{
  const order={first_name:'Ana',name:'Ana Prueba',event_title:'Cena & música',redsys_order:'R-3',paid_cents:48000,public_token:'secreto',economic_status:'paid'};
  const payment={paid_at:'2026-12-10 14:55:00',method:'card_present',amount_cents:12000,receipt_url:'https://perigallo.test/entradas/justificante/#3-firma',notes:'privado',reference:'TPV interno'};

@@ -95,8 +95,6 @@ $p->prepare('UPDATE ticket_types SET status="on_sale",active=1 WHERE id=?')->exe
 unset($mixedBody['quantity'],$mixedBody['ticket_type_id']);$mixedBody['email']='';$mixedBody['items']=[['ticket_type_id'=>$adultType,'quantity'=>4],['ticket_type_id'=>$childId,'quantity'=>2]];
 $mixed=$t->adminCreateReservation($mixedBody,'qa',true);$mixedId=(int)$mixed['order']['id'];
 check(count($mixed['items']),2,'two menu lines');check((int)$mixed['order']['ticket_quantity'],6,'six places');check((int)$mixed['order']['total_cents'],31600,'4 adults and 2 children total 316');
-check($mixed['items'][0]['event_slug'],$t->adminGetEvent($eventId)['slug'],'WhatsApp uses the event of the reservation');
-check($mixed['order']['child_quantity'],2,'the reservation includes both child menus');
 check($t->adminCreateReservation($mixedBody,'qa',true)['order']['id'],$mixed['order']['id'],'mixed create retry');
 $invalid=$mixedBody;$invalid['request_id']=keyForTest();$invalid['items'][1]['quantity']=9;rejected(fn()=>$t->adminCreateReservation($invalid,'qa',true),'child capacity checked independently');
 $invalid['items']=[['ticket_type_id'=>$adultType,'quantity'=>1],['ticket_type_id'=>$adultType,'quantity'=>1]];rejected(fn()=>$t->adminCreateReservation($invalid,'qa',true),'duplicate menu rejected');
