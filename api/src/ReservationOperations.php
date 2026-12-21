@@ -291,7 +291,7 @@ trait ReservationOperations
     public function adminReservationDetail(int $id): array
     {
         $this->reservationRequireSchema();$o=$this->adminOrderById($id);if(($o['sales_channel']??'')!=='reservation')throw new RuntimeException('Reserva no encontrada.',404);
-        $q=$this->pdo->prepare('SELECT i.*,e.starts_at AS event_starts_at FROM ticket_order_items i JOIN events e ON e.id=i.event_id WHERE i.order_id=? AND i.quantity>0 ORDER BY i.id');$q->execute([$id]);$items=$q->fetchAll();
+        $q=$this->pdo->prepare('SELECT i.*,e.starts_at AS event_starts_at,e.slug AS event_slug FROM ticket_order_items i JOIN events e ON e.id=i.event_id WHERE i.order_id=? AND i.quantity>0 ORDER BY i.id');$q->execute([$id]);$items=$q->fetchAll();
         $q=$this->pdo->prepare('SELECT l.*, a.redsys_order AS attempt_reference,
             (SELECT status FROM email_deliveries WHERE idempotency_key=CONCAT("reservation-link:",l.id)) AS email_status,
             (SELECT status FROM email_deliveries WHERE idempotency_key=CONCAT("reservation-reminder:",l.id)) AS reminder_status
