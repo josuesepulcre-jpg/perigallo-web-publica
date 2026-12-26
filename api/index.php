@@ -53,7 +53,10 @@ try {
     if ($method === 'GET' && in_array($path, ['/gifts/receipt','/gifts/verify','/gifts/invitation'], true)) {
         header('Cache-Control: private, no-store');
         $token = (string)($_SERVER['HTTP_X_GIFT_TOKEN'] ?? '');
-        if (!preg_match('/^[0-9a-f]{64}$/D', $token)) throw new RuntimeException('Bono no disponible.',404);
+        if (!preg_match('/^[0-9a-f]{64}$/D', $token)
+            && !($path === '/gifts/verify' && preg_match('/^[A-F0-9]{20}$/D', $token))) {
+            throw new RuntimeException('Bono no disponible.',404);
+        }
         json_response(['ok'=>true, 'gift'=>$ticketing()->giftStatus($token, $path === '/gifts/receipt', $path === '/gifts/invitation')]);
         return;
     }
@@ -906,7 +909,7 @@ try {
     error_log('Perigallo database operation failed. SQLSTATE: ' . (string) $e->getCode());
     json_response(['ok' => false, 'error' => 'No se pudo procesar la solicitud.'], 500);
 } catch (RuntimeException $e) {
-    if (in_array($e->getCode(), [403, 404, 409, 422, 429, 503], true)) {
+    if (in_array($e->getCode(), [403, 404, 409, 410, 422, 429, 503], true)) {
         if ($e->getCode() === 503) header('Retry-After: 15');
         json_response(['ok' => false, 'error' => $e->getMessage()], $e->getCode());
         return;

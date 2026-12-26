@@ -8,8 +8,8 @@
   <meta name="description" content="Una mesa en Finca La Llaguna. Personaliza tu bono para el menú degustación, 38 € por persona sin bebidas. Quien lo recibe elige la fecha.">
   <link rel="icon" href="/favicon.svg">
   <link rel="stylesheet" href="/brand/fonts.css">
-  <link rel="stylesheet" href="regala.css?v=2">
-  <script type="module" src="regala.js?v=2"></script>
+  <link rel="stylesheet" href="regala.css?v=3">
+  <script type="module" src="regala.js?v=3"></script>
 </head>
 <body>
   <header class="masthead">
@@ -28,7 +28,7 @@
       <div id="buy">
         <p class="label eyebrow">Finca La Llaguna · Crevillent</p>
         <h1>Regala <em>Perigallo.</em></h1>
-        <p class="intro">Regala una comida en Finca La Llaguna. Personaliza la invitación y deja que quien la reciba elija la fecha.</p>
+        <p class="intro">Regala una comida en Finca La Llaguna. Quien reciba el regalo tendrá tres meses desde el pago para disfrutarlo.</p>
         <form>
           <div class="line">
             <label for="people">Menú degustación<small>38 € por persona · Bebidas aparte</small></label>
@@ -44,8 +44,20 @@
           <label>Dedicatoria <span class="optional">(opcional)</span> <small id="length">0 / 180</small>
             <textarea maxlength="180" rows="2" id="message" placeholder="Unas palabras para acompañar el regalo…"></textarea>
           </label>
+          <fieldset id="delivery">
+            <legend>¿Cómo quieres entregarlo?</legend>
+            <div class="methods">
+              <label><input type="radio" name="delivery" value="personal" checked><span>En mano</span></label>
+              <label><input type="radio" name="delivery" value="email"><span>Por correo</span></label>
+              <label><input type="radio" name="delivery" value="whatsapp"><span>WhatsApp</span></label>
+            </div>
+            <p class="hint" id="guide" aria-live="polite"></p>
+            <label id="toEmail" hidden>Correo de quien recibe el regalo<input type="email" id="mailTo" maxlength="254" autocomplete="off" disabled></label>
+            <label id="toPhone" hidden>Móvil de quien recibe el regalo<input type="tel" placeholder="+34 600 000 000" id="phoneTo" autocomplete="off" maxlength="24" disabled></label>
+            <label class="terms" id="consent" hidden><input type="checkbox" id="permission" disabled>Quien recibe el regalo acepta que Perigallo le envíe la invitación por WhatsApp.</label>
+          </fieldset>
           <label>Tu correo electrónico<input type="email" required autocomplete="email" maxlength="254" id="email" placeholder="nombre@ejemplo.com"></label>
-          <p class="hint">Recibirás la invitación digital y una tarjeta para imprimir, ambas sin precio.</p>
+          <p class="hint">Recibirás el justificante de pago, el enlace privado y la tarjeta para imprimir. Solo tú verás el importe.</p>
           <label class="terms"><input type="checkbox" required id="accepted"><span>Acepto las <a href="/condiciones/" target="_blank" rel="noopener">condiciones</a> y la <a href="/politica-privacidad/" target="_blank" rel="noopener">política de privacidad</a>. Una sola reserva para todos los comensales, según disponibilidad.</span></label>
           <button type="submit" class="cta">
             <span><svg aria-hidden="true" viewBox="0 0 24 24"><rect x="5" y="10" width="14" height="11" rx="1"/><path d="M8 10V7a4 4 0 018 0v3M12 14v3"/></svg>Pagar con tarjeta</span>
@@ -63,6 +75,7 @@
         <p id="details" role="status"></p>
         <div id="ready" hidden>
           <div class="line"><p>Menú degustación<small id="summary"></small></p><strong id="paid"></strong></div>
+          <a id="whatsapp" hidden class="cta" target="_blank" rel="noopener noreferrer">Enviar por WhatsApp ↗</a>
           <a id="open" class="cta" target="_blank" rel="noopener">Abrir la invitación <span aria-hidden="true">↗</span></a>
           <div class="actions"><button id="send">Copiar enlace del regalo</button><button id="download">Descargar PDF ↓</button></div>
           <p class="hint">Comparte solo la invitación o el PDF. El importe queda en tu justificante.</p>

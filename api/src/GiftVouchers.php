@@ -34,6 +34,7 @@ trait GiftVouchers
             || strlen($email) > 254 || !filter_var($email, FILTER_VALIDATE_EMAIL)) {
             throw new InvalidArgumentException('Revisa el correo, los comensales y las condiciones.');
         }
+        [$method,$contact] = GiftDelivery::destination($body, $email);
         $dedication = json_encode(GiftDelivery::note($body), JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE);
         $environment = $this->giftEnvironment();
         $this->redsys->assertConfigured();
@@ -52,8 +53,8 @@ trait GiftVouchers
         $form = $this->redsysForm($reference, $amount, ['title'=>'Menu degustacion'], '', 'card',
             '/entradas/regala/?pedido='.$reference, 'Bono regalo Perigallo - menu degustacion sin bebidas');
         $this->pdo->prepare('INSERT INTO gift_vouchers
-            (reference,environment,receipt_hash,buyer_email,people,amount_cents,origin_hash,dedication) VALUES (?,?,?,?,?,?,?,?)')
-            ->execute([$reference,$environment,$receiptHash,$email,$people,$amount,$origin,$dedication]);
+            (reference,environment,receipt_hash,buyer_email,people,amount_cents,origin_hash,dedication,delivery_method,delivery_contact) VALUES (?,?,?,?,?,?,?,?,?,?)')
+            ->execute([$reference,$environment,$receiptHash,$email,$people,$amount,$origin,$dedication,$method,$contact]);
         return $form + ['receipt'=>$receipt, 'reference'=>$reference];
     }
 
@@ -74,23 +75,23 @@ trait GiftVouchers
         $accepted = (int)$response < 100;
         $code = $this->giftCode($reference, $gift['receipt_hash']);
         // Only the winner of the conditional transition sends the purchase email.
-        $update = $this->pdo->prepare("UPDATE gift_vouchers SET status=?, response_code=?, voucher_hash=?, paid_at=IF(?=1,NOW(),NULL)
+        $update = $this->pdo->prepare("UPDATE gift_vouchers SET status=?, response_code=?, voucher_hash=?, code_hash=?, paid_at=IF(?=1,NOW(),NULL),delivery_contact=IF(?=1,delivery_contact,NULL)
             WHERE reference=? AND status='pending'");
-        $update->execute([$accepted?'paid':'denied', $response, $accepted?hash('sha256',$code):null, (int)$accepted, $reference]);
+        $update->execute([$accepted?'paid':'denied', $response, $accepted?hash('sha256',$code):null, $accepted ? hash('sha256',GiftDelivery::printCode($code)) : null, (int)$accepted, (int)$accepted, $reference]);
         if ($accepted && $update->rowCount() === 1) {
-            try {
-                $sent = GiftDelivery::send($gift['buyer_email'], GiftDelivery::invitation($gift,$code), $reference, (int)$gift['amount_cents']);
-            } catch (\Throwable) {
-                $sent = false;
-            }
-            if ($sent) {
-                $this->pdo->prepare('UPDATE gift_vouchers SET emailed_at=NOW() WHERE reference=?')->execute([$reference]);
-            } else {
-                error_log("Gift delivery failed: $reference");
-            }
+            $q = $this->pdo->prepare(self::GIFT_SELECT.' WHERE reference=?');
+            $q->execute([$reference]);
+            $gift = $q->fetch();
+            $delivery = GiftDelivery::deliver($gift,$code);
+            $this->pdo->prepare('UPDATE gift_vouchers SET emailed_at=IF(?=1,NOW(),NULL),delivery_status=?,delivery_contact=NULL WHERE reference=?')
+                ->execute([(int)$delivery['buyer'],$delivery['recipient'],$reference]);
+            if (!$delivery['buyer'] || $delivery['recipient']==='failed') error_log("Gift delivery incomplete: $reference");
         }
         return ['ok'=>true,'order'=>$reference,'accepted'=>$accepted];
     }
+
+    // MariaDB clamps calendar-month addition at the last day of the target month.
+    private const GIFT_SELECT = 'SELECT *, DATE_ADD(DATE(paid_at),INTERVAL 3 MONTH) AS expires_on FROM gift_vouchers';
 
     private function giftUrl(string $code): string
     {
@@ -101,19 +102,24 @@ trait GiftVouchers
     public function giftStatus(string $token, bool $isReceipt, bool $invitation = false): array
     {
         $column = $isReceipt ? 'receipt_hash' : 'voucher_hash';
-        $q = $this->pdo->prepare("SELECT * FROM gift_vouchers WHERE $column=? AND environment=?");
+        if (!$isReceipt && !$invitation && preg_match('/^[A-F0-9]{20}$/D', $token)) $column='code_hash';
+        $q = $this->pdo->prepare(self::GIFT_SELECT." WHERE $column=? AND environment=?");
         $q->execute([hash('sha256',$token), $this->giftEnvironment()]);
         $row = $q->fetch();
         if (!$row || (!$isReceipt && $row['status'] !== 'paid')) throw new RuntimeException('Bono no disponible.',404);
+        if (!$isReceipt && (!$row['expires_on'] || $row['expires_on'] < (new \DateTimeImmutable('today',new \DateTimeZone('Europe/Madrid')))->format('Y-m-d'))) {
+            throw new RuntimeException('Este bono ha caducado. Contacta con Perigallo si necesitas ayuda.',410);
+        }
         if ($invitation && !$isReceipt) {
             return GiftDelivery::invitation($row,$token) + ['bookingUrl'=>$this->giftUrl($token)];
         }
         $data = ['reference'=>$row['reference'], 'people'=>(int)$row['people'], 'amountCents'=>(int)$row['amount_cents'],
-            'status'=>$row['status'], 'menuId'=>'perigallo-degustacion', 'environment'=>$row['environment']];
+            'status'=>$row['status'], 'expiresOn'=>$row['expires_on'], 'menuId'=>'perigallo-degustacion', 'environment'=>$row['environment']];
         if ($isReceipt && $row['status'] === 'paid') {
             $code = $this->giftCode($row['reference'],$row['receipt_hash']);
             if (!hash_equals($row['voucher_hash'], hash('sha256',$code))) throw new RuntimeException('Consulta tu correo o contacta con Perigallo.',409);
-            $data += GiftDelivery::invitation($row,$code) + ['emailed'=>!empty($row['emailed_at'])];
+            $data += GiftDelivery::invitation($row,$code) + ['emailed'=>!empty($row['emailed_at']),
+                'delivery'=>$row['delivery_method'],'deliveryStatus'=>$row['delivery_status']];
         }
         return $data;
     }

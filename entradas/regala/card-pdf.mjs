@@ -46,14 +46,22 @@ export function renderGift({ jsPDF, qrcode, font, logo }, card) {
   const qr=qrcode(0,"M");
   qr.addData(card.url,"Byte");
   qr.make();
-  const count=qr.getModuleCount(),cell=33/(count+8);
-  pdf.setFillColor(255,255,255).rect(57.5,146,33,33,"F");
+  const count=qr.getModuleCount(),cell=37/(count+8);
+  pdf.setFillColor(255,255,255).rect(13,148,37,37,"F");
   pdf.setFillColor(...dark);
   for(let i=0;i<count;i++) for(let j=0;j<count;j++) {
-    if(qr.isDark(i,j)) pdf.rect(57.5+(j+4)*cell,146+(i+4)*cell,cell+.025,cell+.025,"F");
+    if(qr.isDark(i,j)) pdf.rect(13+(j+4)*cell,148+(i+4)*cell,cell+.025,cell+.025,"F");
   }
-  center("Escanea o pulsa el QR para elegir fecha y hora",184,10);
-  pdf.link(28,146,92,40,{url:card.url});
+  function detail(value,y,size,color=dark) {
+    pdf.setFont("Geist","normal").setFontSize(size).setTextColor(...color);
+    pdf.text(value,94,y,{align:"center"});
+  }
+  detail("Escanea el QR o usa tu código en",154,10);
+  detail("reservas.perigallo.com/reservar",160,10);
+  detail("¿Tienes una tarjeta regalo?",166,9,bronze);
+  detail(card.printCode,174,13);
+  detail("Menú pagado · Válido hasta el "+card.expiresOn.split("-").reverse().join("/"),182,9);
+  pdf.link(13,148,122,37,{url:card.url});
   center("Finca La Llaguna · Crevillent, Alicante",193,9,"body",bronze);
   center("Bebidas aparte · Un solo canje · Sujeto a disponibilidad",199,8);
   return pdf;

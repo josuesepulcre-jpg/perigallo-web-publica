@@ -113,6 +113,31 @@ final class WhatsAppDeliveryService
         }
     }
 
+    public function sendGift(string $phone, array $card, string $token): bool
+    {
+        if (env_value('APP_ENV','production') !== 'production' || env_value('REDSYS_ENV','test') !== 'production') return false;
+        $config = $this->config();
+        if (!$config['phone_number_id'] || !$config['access_token'] || !$config['waba_id']) return false;
+        $config += ['connect_timeout'=>2,'timeout'=>4];
+        $name = 'bono_regalo_perigallo_v1';
+        $templates = $this->requestJson('GET','/'.rawurlencode($config['waba_id']).'/message_templates?name='.$name.'&fields=name,status,language,category',null,$config);
+        foreach ($templates['data'] ?? [] as $template) {
+            if ($template['name'] !== $name || $template['language'] !== 'es' ||
+                $template['status'] !== 'APPROVED' || $template['category'] !== 'UTILITY') continue;
+            $values = [$card['people']===1 ? '1 persona' : $card['people'].' personas',
+                implode('/',array_reverse(explode('-',$card['expiresOn']))),$card['printCode']];
+            $response = $this->requestJson('POST','/'.rawurlencode($config['phone_number_id']).'/messages',[
+                'messaging_product'=>'whatsapp','to'=>$phone,'type'=>'template',
+                'template'=>['name'=>$name,'language'=>['code'=>'es'],'components'=>[
+                    ['type'=>'body','parameters'=>array_map(fn($v)=>['type'=>'text','text'=>$v],$values)],
+                    ['type'=>'button','sub_type'=>'url','index'=>'0','parameters'=>[['type'=>'text','text'=>$token]]],
+                ]],
+            ],$config);
+            return !empty($response['messages'][0]['id']);
+        }
+        return false;
+    }
+
     public function verifyWebhookSignature(string $rawBody, string $signature): bool
     {
         $secret = $this->config()['app_secret'];
@@ -177,7 +202,7 @@ final class WhatsAppDeliveryService
         $curl = curl_init('https://graph.facebook.com/' . rawurlencode($config['graph_version']) . $path);
         if ($curl === false) throw new RuntimeException('No se pudo iniciar la conexión con Meta.');
         $headers = ['Authorization: Bearer ' . $config['access_token']];
-        $options = [CURLOPT_CUSTOMREQUEST => $method, CURLOPT_RETURNTRANSFER => true, CURLOPT_CONNECTTIMEOUT => 8, CURLOPT_TIMEOUT => 20, CURLOPT_HTTPHEADER => $headers];
+        $options = [CURLOPT_CUSTOMREQUEST => $method, CURLOPT_RETURNTRANSFER => true, CURLOPT_CONNECTTIMEOUT => $config['connect_timeout'] ?? 8, CURLOPT_TIMEOUT => $config['timeout'] ?? 20, CURLOPT_HTTPHEADER => $headers];
         if ($payload !== null) {
             $options[CURLOPT_POSTFIELDS] = $multipart ? $payload : json_encode($payload, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
             if (!$multipart) $options[CURLOPT_HTTPHEADER][] = 'Content-Type: application/json';

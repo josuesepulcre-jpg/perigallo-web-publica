@@ -1,4 +1,4 @@
-import { cover, letter, enableDownload } from "./card.mjs";
+import { cover, letter, enableDownload } from "./card.mjs?v=3";
 const el = id => document.getElementById(id);
 const query = new URLSearchParams(location.search);
 const people = el("people");
@@ -50,6 +50,23 @@ el("plus").onclick = () => { people.selectedIndex++; update(); };
 people.onchange = update;
 update();
 
+const delivery=()=>form.elements.delivery.value;
+function chooseDelivery() {
+  const mail=delivery()==="email", mobile=delivery()==="whatsapp";
+  el("guide").textContent=mail ? "Al confirmar el pago, enviaremos la invitación y el PDF sin precio a esta dirección."
+    : mobile ? "Tras el pago, comprueba el estado del envío. Si falta enviarlo, abre WhatsApp desde la confirmación y pulsa Enviar."
+    : "Imprime la tarjeta para regalarla en un sobre o comparte el enlace cuando quieras. Incluye QR y código de reserva.";
+  el("toEmail").hidden=!mail;
+  el("consent").hidden=el("toPhone").hidden=!mobile;
+  for (const [id,active] of [["mailTo",mail],["phoneTo",mobile],["permission",mobile]]) {
+    el(id).required=active;
+    el(id).disabled=!active;
+  }
+}
+el("delivery").onchange=chooseDelivery;
+chooseDelivery();
+window.addEventListener("pageshow",chooseDelivery);
+
 async function copy(url, success) {
   try {
     await navigator.clipboard.writeText(url);
@@ -77,11 +94,13 @@ form.onsubmit = async event => {
   button.disabled = true;
   message("Preparando el pago seguro…");
   try {
+    const contact=delivery()==="whatsapp" ? el("phoneTo").value.replace(/[ ()-]/g,"") : delivery()==="email" ? el("mailTo").value.trim() : "";
     const { payment } = await api("", {
       method: "POST", headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ ...currentCard(), email: el("email").value.trim(), accepted: el("accepted").checked }),
+      body: JSON.stringify({ ...currentCard(), delivery:delivery(), contact, permission:el("permission").checked, email: el("email").value.trim(), accepted: el("accepted").checked }),
     });
     sessionStorage.setItem("gift-" + payment.reference, payment.receipt);
+    if(delivery()==="whatsapp") sessionStorage.setItem("mobile-"+payment.reference,contact.replace(/^([67][0-9]{8})$/,"+34$1").slice(1));
     const redirect = document.createElement("form");
     redirect.method = "POST";
     redirect.action = payment.url;
@@ -102,7 +121,7 @@ async function receipt(attempt = 0) {
   el("buy").hidden = el("view").hidden = true;
   el("receipt").hidden = false;
   const details = el("details");
-  details.textContent = "Esperando la confirmación del banco…";
+  if (!attempt) details.textContent = "Esperando la confirmación del banco…";
   try {
     const token = sessionStorage.getItem("gift-" + order);
     if (!token) throw Error();
@@ -111,7 +130,23 @@ async function receipt(attempt = 0) {
       display(gift);
       el("status").textContent="Compra confirmada";
       el("title").innerHTML="Tu regalo <em>está listo.</em>";
-      details.textContent = gift.emailed ? "Hemos enviado la invitación a tu correo. También puedes compartirla ahora." : "Guarda ahora el enlace o descarga la tarjeta por si no recibes el correo.";
+      const mobile=gift.delivery==="whatsapp";
+      const sent=gift.deliveryStatus==="sent";
+      const waiting=gift.delivery!=="personal" && !gift.deliveryStatus;
+      const number=sessionStorage.getItem("mobile-"+order);
+      const manual=mobile && ["manual","failed"].includes(gift.deliveryStatus) && /^[1-9][0-9]{7,14}$/.test(number);
+      el("whatsapp").hidden=!manual;
+      if(manual) el("whatsapp").href="https://wa.me/"+number+"?text="+encodeURIComponent("¡Te regalo una comida en Perigallo! Abre tu invitación para elegir día y hora. "+gift.url);
+      if(sent) sessionStorage.removeItem("mobile-"+order);
+      details.textContent=(sent ? "Hemos enviado la invitación por "+(mobile?"WhatsApp.":"correo electrónico.")
+        : waiting ? "Estamos preparando el envío. Consulta el estado en tu correo."
+        : manual ? "Falta enviarlo. Abre WhatsApp y confirma el envío."
+        : gift.deliveryStatus==="manual" ? "Comparte la invitación por WhatsApp."
+        : gift.deliveryStatus==="failed" ? "No hemos podido confirmar el envío. Comparte tú la invitación."
+        : "Descarga la tarjeta para imprimirla o comparte la invitación.")
+        +" Válido hasta el "+gift.expiresOn.split("-").reverse().join("/")+", incluido.";
+      if(!gift.emailed && attempt>=5) details.textContent+=" Guarda el enlace o descarga el PDF por si no recibes el correo.";
+      if((waiting || (!gift.emailed && gift.delivery==="personal")) && attempt<5) setTimeout(()=>receipt(attempt+1),2500);
       el("summary").textContent=gift.people+(gift.people===1?" persona":" personas")+" · Pedido "+gift.reference;
       el("paid").textContent=gift.amountCents/100+" €";
       el("open").href=gift.url;

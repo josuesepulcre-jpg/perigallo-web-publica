@@ -5,8 +5,11 @@ if (function_exists('mail')) throw new RuntimeException('Run with -d disable_fun
 require __DIR__.'/reservation-payments-test.php';
 $p->exec(file_get_contents(dirname(__DIR__).'/database/migrations/037_gift_vouchers.sql'));
 $p->exec(file_get_contents(dirname(__DIR__).'/database/migrations/038_gift_dedication.sql'));
+$p->exec(file_get_contents(dirname(__DIR__).'/database/migrations/039_gift_redemption.sql'));
 $purchase = ['recipient'=>'Clara <b>y</b> Martín', 'sender'=>'Lucía', 'message'=>"Feliz\naniversario!", 'people'=>2,'email'=>'qa@example.invalid','accepted'=>true,'amount_cents'=>1];
-foreach ([['people'=>0],['people'=>7],['people'=>1.5],['accepted'=>false],['email'=>'bad'],['message'=>str_repeat('ñ',181)],['recipient'=>['unexpected']],['sender'=>str_repeat('x',41)]] as $invalid) {
+foreach ([['delivery'=>'email','contact'=>'bad'],['delivery'=>'email','contact'=>$purchase['email']],
+    ['delivery'=>'whatsapp','contact'=>'600000000'],['delivery'=>'whatsapp','contact'=>'xx','permission'=>true],
+    ['delivery'=>'sms'],['people'=>0],['people'=>7],['people'=>1.5],['accepted'=>false],['email'=>'bad'],['message'=>str_repeat('ñ',181)],['recipient'=>['unexpected']],['sender'=>str_repeat('x',41)]] as $invalid) {
     rejected(fn()=>$t->startGift($invalid+$purchase),'invalid checkout');
 }
 $form = $t->startGift($purchase);
@@ -27,7 +30,7 @@ $token=parse_url($paid['url'], PHP_URL_FRAGMENT);
 $info=$t->giftStatus($token,false);
 check(isset($info['message']),false,'booking API does not expose dedication');
 $card=$t->giftStatus($token,false,true);
-check(array_keys($card),['recipient','sender','message','people','url','bookingUrl'],'only gift fields');
+check(array_keys($card),['recipient','sender','message','people','printCode','expiresOn','url','bookingUrl'],'only gift fields');
 check($card['message'],'Feliz aniversario!','dedication whitespace');
 check(parse_url($card['bookingUrl'],PHP_URL_FRAGMENT),$token,'original token for Reservas');
 check(parse_url($card['url'],PHP_URL_PATH),'/entradas/regala/invitacion/','gift landing page');
@@ -40,12 +43,38 @@ check($info['people'],2,'redeem full party');
 check($info['reference'],$form['reference'],'reservation reference');
 check(str_contains(json_encode($info),'@'),false,'buyer remains private');
 check(isset($info['url']),false,'no sharing secrets returned to verifier');
+$printed = str_replace('-','',$card['printCode']);
+check(strlen($printed),20,'print length');
+check($t->giftStatus($printed,false),$info,'same voucher');
+rejected(fn()=>$t->giftStatus($printed,false,true),'printed code cannot read dedication');
+$recipient=Perigallo\Ticketing\GiftDelivery::recipientEmail($card);
+foreach (['text','html'] as $part) {
+    check(str_contains($recipient[$part],'€'),false,'no purchase price');
+    check(str_contains($recipient[$part],$card['printCode']),true,'printed code');
+    check(str_contains($recipient[$part],$card['url']),true,'private invitation');
+}
+check(str_contains($recipient['html'],'<b>y</b>'),false,'no markup');
+foreach (['email'=>'guest@example.invalid','whatsapp'=>'600000000'] as $method=>$contact) {
+    $direct=$t->startGift(['delivery'=>$method,'contact'=>$contact,'permission'=>true]+$purchase);
+    callback($direct);
+    $status=$t->giftStatus($direct['receipt'],true);
+    check($status['deliveryStatus'],$method==='whatsapp'?'manual':'failed','dispatch disabled in QA');
+    check(isset($status['url']),true,'manual fallback');
+    check(str_contains(json_encode($status),$contact),false,'private contact');
+}
 callback($form);
 callback($form,'0190');
 check($receipt(),$paid,'no reissue on replay');
 $failed=$t->startGift(['people'=>1]+$purchase);
 callback($failed,'0190');
 check($t->giftStatus($failed['receipt'],true)['status'],'denied','rejection');
+$p->prepare("UPDATE gift_vouchers SET paid_at='2024-01-31 13:15:00' WHERE reference=?")->execute([$form['reference']]);
+check($receipt()['expiresOn'],'2024-04-30','end of month');
+foreach ([$printed,$token] as $credential) {
+    try { $t->giftStatus($credential,false); throw new RuntimeException('missed expiry'); }
+    catch (RuntimeException $e) { check($e->getCode(),410,'expired'); }
+}
+$p->prepare("UPDATE gift_vouchers SET paid_at=NOW() WHERE reference=?")->execute([$form['reference']]);
 $p->prepare("UPDATE gift_vouchers SET status='void' WHERE reference=?")->execute([$form['reference']]);
 rejected(fn()=>$t->giftStatus($token,false),'void');
 echo "PASS gift price, signed notification, receipt separation, idempotency, privacy and revocation\n";

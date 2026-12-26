@@ -16,7 +16,7 @@ button:disabled{opacity:.48;cursor:default}
 .masthead span{margin-left:6px}
 .brand img{width:172px;display:block;filter:brightness(.16) sepia(.34) hue-rotate(95deg)}
 .shop{display:grid;grid-template-columns:49% 51%;min-height:calc(100svh - 74px)}
-.still,.recipient{background:#BCA685 url('/experiencias/assets/temporada-nuevo.webp') center /cover}
+.still,.recipient{background:#BCA685 url('/media/archivo/finca.webp') center /cover}
 .still{height:calc(100svh - 74px);min-height:595px;position:sticky;top:0;display:grid;place-items:center;isolation:isolate;overflow:hidden}
 .still:after{content:"";position:absolute;inset:0;background:linear-gradient(145deg,#62350514,transparent 58%,#563c176b);z-index:-1}
 .stationery{width:74%;max-width:620px;position:relative;transform:translateY(-5%) rotate(-7deg);container-type:inline-size}
@@ -58,7 +58,7 @@ label{display:block;font-size:14px;font-weight:500;min-width:0}
 form>label{margin-top:13px}
 small,.hint,.terms{font-size:13px;color:var(--muted);font-weight:400}
 label small:not(.line small){float:right;font-size:12px}
-input:not([type=checkbox]),textarea{width:100%;margin-top:6px;display:block;padding:11px 13px;border:1px solid #bfc2b5;font-size:15px;font-weight:400;background:#fff3;resize:vertical}
+input:not([type=checkbox],[type=radio]),textarea{width:100%;margin-top:6px;display:block;padding:11px 13px;border:1px solid #bfc2b5;font-size:15px;font-weight:400;background:#fff3;resize:vertical}
 textarea{min-height:66px;line-height:1.4}
 input::placeholder,textarea::placeholder{color:#747a70}
 .hint{margin-top:7px}
@@ -76,7 +76,7 @@ input[type=checkbox]{accent-color:var(--ink);width:17px;height:17px;flex-shrink:
 dialog{background:var(--paper);width:min(92%,480px);padding:0;border:none;color:var(--ink);max-height:92svh}
 dialog::backdrop{background:#0b1c16b5;backdrop-filter:blur(6px)}
 #close{position:absolute;right:9px;top:9px;z-index:2;width:38px;height:38px;line-height:32px;font-size:27px;border-radius:50%;background:var(--paper)}
-.recipient{min-height:100svh;display:grid;place-items:center;padding:clamp(20px,5vh,60px) 14px;background-image:linear-gradient(#34270d40,#271c0c77),url('/experiencias/assets/temporada-nuevo.webp')}
+.recipient{min-height:100svh;display:grid;place-items:center;padding:clamp(20px,5vh,60px) 14px;background-image:linear-gradient(#34270d40,#271c0c77),url('/media/archivo/finca.webp')}
 .recipient main{width:min(100%,490px);min-width:0}
 #invitation{box-shadow:0 20px 60px #19130357}
 .loading{padding:42px;text-align:center;background:var(--paper)}
@@ -114,7 +114,7 @@ dialog::backdrop{background:#0b1c16b5;backdrop-filter:blur(6px)}
  .line{margin:18px 0 14px;padding:13px 0}
  .line label{font-size:20px}.line small,.actions button{font-size:13px}
  .pair{gap:10px}
- input:not([type=checkbox]),textarea{padding:10px;font-size:16px}
+ input:not([type=checkbox],[type=radio]),textarea{padding:10px;font-size:16px}
  .pair input::placeholder{font-size:14px}
  .letter{padding:22px 6%}
  .recipient{background-position:63% center}
@@ -125,3 +125,16 @@ dialog::backdrop{background:#0b1c16b5;backdrop-filter:blur(6px)}
 #tools{flex-wrap:wrap;column-gap:20px;row-gap:2px;font-size:13px}
 #tools button{font-size:inherit}
 @media(min-width:731px) and (max-height:740px){.still{min-height:0}.stationery{max-width:71vh}}
+
+#delivery{border:0;padding:0;min-width:0;margin:18px 0}
+#delivery legend{font-size:15px;font-weight:500;padding:0}
+.methods{display:grid;grid-template-columns:repeat(3,1fr);margin:8px 0}
+.methods label{position:relative;cursor:pointer}
+.methods input{position:absolute;opacity:0}
+.methods span{display:block;text-align:center;padding:11px 1px;border:1px solid #bfc2b5;font-size:14px}
+.methods label+label{margin-left:-1px}
+.methods input:checked+span{background:var(--ink);color:var(--paper);border-color:var(--ink)}
+.methods input:focus-visible+span{outline:2px solid #ac803e;outline-offset:2px}
+#delivery>label{margin-top:12px}
+#whatsapp{margin-bottom:10px}
+.code{font:15px/1.5 monospace;letter-spacing:.025em;margin-top:8px}
