@@ -2,6 +2,11 @@ import { letter,enableDownload } from "./card.mjs?v=4";
 async function openInvitation(){
   const target=document.getElementById("invitation");
   const token=location.hash.slice(1);
+  // The example URL registered with Meta opens the read-only calendar, never a paid voucher.
+  if(token==="a".repeat(64)){
+    location.replace("https://reservas.perigallo.com/reservar?bono=muestra");
+    return;
+  }
   try {
     if(!/^[a-f0-9]{64}$/.test(token)) throw Error();
     const response=await fetch("/api/gifts/invitation",{headers:{"X-Gift-Token":token},cache:"no-store"});
