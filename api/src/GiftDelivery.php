@@ -35,8 +35,10 @@ final class GiftDelivery
             $phone = preg_replace('/[ ()-]/','',$contact);
             if (preg_match('/^[67][0-9]{8}$/D',$phone)) $phone = '+34'.$phone;
             if (preg_match('/^\+[1-9][0-9]{7,14}$/D',$phone)) {
-                $settings = json_decode((string)@file_get_contents(__DIR__.'/season-catalog.json'),true);
-                return [$method,($settings['whatsapp_delivery_mode'] ?? 'manual') === 'manual' ? null : substr($phone,1)];
+                if (($body['automatic'] ?? false) !== true) {
+                    throw new InvalidArgumentException('Actualiza la página para usar el nuevo envío automático por WhatsApp.');
+                }
+                return [$method, substr($phone,1)];
             }
         }
         throw new InvalidArgumentException('Comprueba los datos de entrega del regalo.');
@@ -165,9 +167,11 @@ HTML;
                     ? (new WhatsAppDeliveryService())->sendGift($gift['delivery_contact'],$card,$code)
                     : self::sendMessage($gift['delivery_contact'],self::recipientEmail($card),$pdf);
             } catch (Throwable) { $sent = false; }
-            $recipient = $sent ? 'sent' : 'failed';
-            $delivery = $sent ? 'Hemos enviado la invitación por '.($whatsapp?'WhatsApp.':'correo electrónico.')
-                : 'No se ha podido confirmar el envío al destinatario. Comparte tú la invitación.';
+            // A WhatsApp message ID confirms acceptance, not delivery to the handset.
+            $recipient = $sent ? ($whatsapp ? 'accepted' : 'sent') : 'failed';
+            $delivery = $sent
+                ? ($whatsapp ? 'WhatsApp ha aceptado la invitación para su envío. Ya no tienes que hacer nada.' : 'Hemos enviado la invitación por correo electrónico.')
+                : 'No hemos podido confirmar el envío. Si la invitación no llega, puedes compartir el enlace.';
         }
         try {
             $content = self::email($card,$reference,(int)$gift['amount_cents'],$pdf !== null,$delivery);

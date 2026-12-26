@@ -8,7 +8,9 @@ $p->exec(file_get_contents(dirname(__DIR__).'/database/migrations/038_gift_dedic
 $p->exec(file_get_contents(dirname(__DIR__).'/database/migrations/039_gift_redemption.sql'));
 $purchase = ['recipient'=>'Clara <b>y</b> Martín', 'sender'=>'Lucía', 'message'=>"Feliz\naniversario!", 'people'=>2,'email'=>'qa@example.invalid','accepted'=>true,'amount_cents'=>1];
 foreach ([['delivery'=>'email','contact'=>'bad'],['delivery'=>'email','contact'=>$purchase['email']],
-    ['delivery'=>'whatsapp','contact'=>'600000000'],['delivery'=>'whatsapp','contact'=>'xx','permission'=>true],
+    ['delivery'=>'whatsapp','contact'=>'600000000','automatic'=>true],
+    ['delivery'=>'whatsapp','contact'=>'600000000','permission'=>true],
+    ['delivery'=>'whatsapp','contact'=>'xx','permission'=>true,'automatic'=>true],
     ['delivery'=>'sms'],['people'=>0],['people'=>7],['people'=>1.5],['accepted'=>false],['email'=>'bad'],['message'=>str_repeat('ñ',181)],['recipient'=>['unexpected']],['sender'=>str_repeat('x',41)]] as $invalid) {
     rejected(fn()=>$t->startGift($invalid+$purchase),'invalid checkout');
 }
@@ -59,10 +61,10 @@ check(str_contains($recipient['html'],$form['reference']),false,'receipt remains
 check(str_contains($recipient['html'],$purchase['email']),false,'buyer remains private');
 check(str_contains($recipient['html'],'Feliz aniversario!'),true,'plain dedication visible without images');
 foreach (['email'=>'guest@example.invalid','whatsapp'=>'600000000'] as $method=>$contact) {
-    $direct=$t->startGift(['delivery'=>$method,'contact'=>$contact,'permission'=>true]+$purchase);
+    $direct=$t->startGift(['delivery'=>$method,'contact'=>$contact,'permission'=>true,'automatic'=>true]+$purchase);
     callback($direct);
     $status=$t->giftStatus($direct['receipt'],true);
-    check($status['deliveryStatus'],$method==='whatsapp'?'manual':'failed','dispatch disabled in QA');
+    check($status['deliveryStatus'],'failed','dispatch disabled in QA');
     check(isset($status['url']),true,'manual fallback');
     check(str_contains(json_encode($status),$contact),false,'private contact');
 }
@@ -82,3 +84,4 @@ $p->prepare("UPDATE gift_vouchers SET paid_at=NOW() WHERE reference=?")->execute
 $p->prepare("UPDATE gift_vouchers SET status='void' WHERE reference=?")->execute([$form['reference']]);
 rejected(fn()=>$t->giftStatus($token,false),'void');
 echo "PASS gift price, signed notification, receipt separation, idempotency, privacy and revocation\n";
+require __DIR__.'/gift-whatsapp-fixture.php';

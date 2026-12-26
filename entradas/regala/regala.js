@@ -51,7 +51,7 @@ const delivery=()=>form.elements.delivery.value;
 function chooseDelivery() {
   const mail=delivery()==="email", mobile=delivery()==="whatsapp";
   el("guide").textContent=mail ? "Al confirmar el pago, enviaremos la invitación y el PDF sin precio a esta dirección."
-    : mobile ? "Al terminar la compra, abre WhatsApp y confirma el envío del mensaje con la invitación."
+    : mobile ? "En cuanto se confirme el pago, Perigallo enviará la invitación por WhatsApp a este número. Incluirá el código y un enlace para reservar, sin mostrar el precio."
     : "Recibirás una tarjeta sin precio, con QR y código de reserva. Puedes imprimirla o compartir el enlace cuando quieras.";
   el("toEmail").hidden=!mail;
   el("consent").hidden=el("toPhone").hidden=!mobile;
@@ -129,10 +129,9 @@ form.onsubmit = async event => {
     const contact=delivery()==="whatsapp" ? el("phoneTo").value.replace(/[ ()-]/g,"") : delivery()==="email" ? el("mailTo").value.trim() : "";
     const { payment } = await api("", {
       method: "POST", headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ ...currentCard(), delivery:delivery(), contact, permission:el("permission").checked, email: el("email").value.trim(), accepted: el("accepted").checked }),
+      body: JSON.stringify({ ...currentCard(), delivery:delivery(), contact, automatic:delivery()==="whatsapp", permission:el("permission").checked, email: el("email").value.trim(), accepted: el("accepted").checked }),
     });
     sessionStorage.setItem("gift-" + payment.reference, payment.receipt);
-    if(delivery()==="whatsapp") sessionStorage.setItem("mobile-"+payment.reference,contact.replace(/^([67][0-9]{8})$/,"+34$1").slice(1));
     const redirect = document.createElement("form");
     redirect.method = "POST";
     redirect.action = payment.url;
@@ -167,15 +166,17 @@ async function receipt(attempt = 0) {
       const sent=gift.deliveryStatus==="sent";
       const waiting=gift.delivery!=="personal" && !gift.deliveryStatus;
       const number=sessionStorage.getItem("mobile-"+order);
-      const manual=mobile && ["manual","failed"].includes(gift.deliveryStatus) && /^[1-9][0-9]{7,14}$/.test(number);
+      // Only purchases started before automatic delivery can still require this step.
+      const manual=mobile && gift.deliveryStatus==="manual" && /^[1-9][0-9]{7,14}$/.test(number);
       el("whatsapp").hidden=!manual;
       if(manual) el("whatsapp").href="https://wa.me/"+number+"?text="+encodeURIComponent("¡Te regalo una comida en Perigallo! Abre tu invitación para elegir día y hora. "+gift.url);
-      if(sent) sessionStorage.removeItem("mobile-"+order);
-      details.textContent=(sent ? "Hemos enviado la invitación por "+(mobile?"WhatsApp.":"correo electrónico.")
+      if(!manual) sessionStorage.removeItem("mobile-"+order);
+      details.textContent=(mobile && gift.deliveryStatus==="accepted" ? "WhatsApp ha aceptado la invitación para su envío. Ya no tienes que hacer nada."
+        : sent ? "Hemos enviado la invitación por "+(mobile?"WhatsApp.":"correo electrónico.")
         : waiting ? "Estamos preparando el envío. Consulta el estado en tu correo."
         : manual ? "Falta enviarlo. Abre WhatsApp y confirma el envío."
         : gift.deliveryStatus==="manual" ? "Comparte la invitación por WhatsApp."
-        : gift.deliveryStatus==="failed" ? "No hemos podido confirmar el envío. Comparte tú la invitación."
+        : gift.deliveryStatus==="failed" ? "No hemos podido confirmar el envío. Si la invitación no llega, puedes compartir el enlace."
         : "Descarga la tarjeta para imprimirla o comparte la invitación.")
         +" Válido hasta el "+gift.expiresOn.split("-").reverse().join("/")+", incluido.";
       if(!gift.emailed && attempt>=5) details.textContent+=" Guarda el enlace o descarga el PDF por si no recibes el correo.";

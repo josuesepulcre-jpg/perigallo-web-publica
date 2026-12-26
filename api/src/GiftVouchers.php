@@ -37,6 +37,9 @@ trait GiftVouchers
         [$method,$contact] = GiftDelivery::destination($body, $email);
         $dedication = json_encode(GiftDelivery::note($body), JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE);
         $environment = $this->giftEnvironment();
+        if ($method === 'whatsapp' && $environment === 'production' && !(new WhatsAppDeliveryService())->giftConfigured()) {
+            throw new InvalidArgumentException('WhatsApp no está disponible. Elige la entrega por correo o en mano.');
+        }
         $this->redsys->assertConfigured();
         if (env_value('REDSYS_CURRENCY','978') !== '978' || env_value('REDSYS_TRANSACTION_TYPE','0') !== '0') {
             throw new RuntimeException('Se requiere cobro en euros.');
@@ -45,6 +48,10 @@ trait GiftVouchers
         $q = $this->pdo->prepare('SELECT COUNT(*) FROM gift_vouchers WHERE origin_hash=? AND created_at > NOW() - INTERVAL 15 MINUTE');
         $q->execute([$origin]);
         if ((int)$q->fetchColumn() >= 20) throw new RuntimeException('Espera unos minutos antes de volver a intentarlo.',429);
+        // A checkout abandoned at the bank may never receive a notification.
+        $this->pdo->prepare("UPDATE gift_vouchers SET delivery_contact=NULL WHERE status='pending'
+            AND created_at < NOW() - INTERVAL 1 DAY AND environment=? AND delivery_method='whatsapp'
+            AND delivery_contact IS NOT NULL LIMIT 50")->execute([$environment]);
         $reference = random_int(1000,9999).'BG'.strtoupper(bin2hex(random_bytes(3)));
         $receipt = bin2hex(random_bytes(32));
         $receiptHash = hash('sha256', $receipt);

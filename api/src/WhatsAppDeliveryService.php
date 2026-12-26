@@ -113,29 +113,52 @@ final class WhatsAppDeliveryService
         }
     }
 
-    public function sendGift(string $phone, array $card, string $token): bool
+    private const GIFT_TEMPLATE = 'bono_regalo_perigallo_v1';
+
+    public function giftConfigured(): bool
     {
-        if (env_value('APP_ENV','production') !== 'production' || env_value('REDSYS_ENV','test') !== 'production') return false;
+        return $this->giftConfig() !== null;
+    }
+
+    private function giftConfig(): ?array
+    {
+        if (env_value('APP_ENV') !== 'production' || env_value('REDSYS_ENV') !== 'production') return null;
         $config = $this->config();
-        if (!$config['phone_number_id'] || !$config['access_token'] || !$config['waba_id']) return false;
-        $config += ['connect_timeout'=>2,'timeout'=>4];
-        $name = 'bono_regalo_perigallo_v1';
-        $templates = $this->requestJson('GET','/'.rawurlencode($config['waba_id']).'/message_templates?name='.$name.'&fields=name,status,language,category',null,$config);
+        $config['waba_id'] = env_value('GIFT_WHATSAPP_WABA_ID', '');
+        $config['phone_number_id'] = env_value('GIFT_WHATSAPP_PHONE_NUMBER_ID', '');
+        if (!$config['access_token'] || !ctype_digit($config['waba_id']) || !ctype_digit($config['phone_number_id'])) return null;
+        return $config + ['connect_timeout'=>2, 'timeout'=>4];
+    }
+
+    private function approvedGiftTemplate(array $config): bool
+    {
+        $templates = $this->requestJson('GET','/'.$config['waba_id'].'/message_templates?name='.self::GIFT_TEMPLATE.'&fields=name,status,language,category,components',null,$config);
         foreach ($templates['data'] ?? [] as $template) {
-            if ($template['name'] !== $name || $template['language'] !== 'es' ||
-                $template['status'] !== 'APPROVED' || $template['category'] !== 'UTILITY') continue;
-            $values = [$card['people']===1 ? '1 persona' : $card['people'].' personas',
-                implode('/',array_reverse(explode('-',$card['expiresOn']))),$card['printCode']];
-            $response = $this->requestJson('POST','/'.rawurlencode($config['phone_number_id']).'/messages',[
-                'messaging_product'=>'whatsapp','to'=>$phone,'type'=>'template',
-                'template'=>['name'=>$name,'language'=>['code'=>'es'],'components'=>[
-                    ['type'=>'body','parameters'=>array_map(fn($v)=>['type'=>'text','text'=>$v],$values)],
-                    ['type'=>'button','sub_type'=>'url','index'=>'0','parameters'=>[['type'=>'text','text'=>$token]]],
-                ]],
-            ],$config);
-            return !empty($response['messages'][0]['id']);
+            if (($template['name'] ?? '') !== self::GIFT_TEMPLATE || ($template['language'] ?? '') !== 'es'
+                || ($template['status'] ?? '') !== 'APPROVED' || ($template['category'] ?? '') !== 'UTILITY') continue;
+            $parts = array_column($template['components'] ?? [], null, 'type');
+            $button = $parts['BUTTONS']['buttons'][0] ?? [];
+            if (($button['type'] ?? '') === 'URL' && ($button['url'] ?? '') === 'https://perigallo.com/entradas/regala/invitacion/#{{1}}') return true;
         }
         return false;
+    }
+
+    public function sendGift(string $phone, array $card, string $token): bool
+    {
+        $config = $this->giftConfig();
+        if (!$config || !preg_match('/^[1-9][0-9]{7,14}$/D',$phone) || !preg_match('/^[a-f0-9]{64}$/D',$token)) return false;
+        // Only the signed, successful payment callback reaches this point.
+        if (!$this->approvedGiftTemplate($config)) return false;
+        $values = [$card['people']===1 ? '1 persona' : $card['people'].' personas',
+            implode('/',array_reverse(explode('-',$card['expiresOn']))),$card['printCode']];
+        $response = $this->requestJson('POST','/'.$config['phone_number_id'].'/messages',[
+            'messaging_product'=>'whatsapp','to'=>$phone,'type'=>'template',
+            'template'=>['name'=>self::GIFT_TEMPLATE,'language'=>['code'=>'es'],'components'=>[
+                ['type'=>'body','parameters'=>array_map(fn($v)=>['type'=>'text','text'=>$v],$values)],
+                ['type'=>'button','sub_type'=>'url','index'=>'0','parameters'=>[['type'=>'text','text'=>$token]]],
+            ]],
+        ],$config);
+        return !empty($response['messages'][0]['id']);
     }
 
     public function verifyWebhookSignature(string $rawBody, string $signature): bool
