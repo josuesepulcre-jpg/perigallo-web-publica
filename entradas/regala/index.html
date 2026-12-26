@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="referrer" content="no-referrer">
+  <title>Regala Perigallo · Menú degustación</title>
+  <meta name="description" content="Regala el menú degustación en Finca La Llaguna, Crevillent. 38 € por persona, bebidas aparte. Quien recibe el bono elige fecha y hora.">
+  <link rel="icon" href="/favicon.svg">
+  <link rel="stylesheet" href="/brand/fonts.css">
+  <link rel="stylesheet" href="regala.css">
+  <script defer src="regala.js"></script>
+</head>
+<body>
+  <header>
+    <a class="brand" href="/" aria-label="Perigallo · Inicio"><img src="/media/identidad/perigallo-tres-patas.svg" alt=""><img src="/media/identidad/perigallo-wordmark-white.svg" alt="Perigallo"></a>
+    <a href="/contacto/">Contacto ↗</a>
+  </header>
+  <main>
+    <div class="photo">
+      <img src="/experiencias/assets/temporada-degustacion.webp" alt="Menú degustación de Perigallo en Finca La Llaguna">
+      <span>Finca La Llaguna · Crevillent</span>
+    </div>
+    <section>
+      <p class="label">Bono regalo · Menú degustación</p>
+      <h1>Regala Perigallo.</h1>
+      <div id="buy">
+        <p>Recibirás un bono digital por correo para compartirlo con quien quieras. Quien lo reciba podrá elegir día y hora según disponibilidad.</p>
+        <form>
+          <div class="line">
+            <label for="people">Comensales<small>38 € por persona · Bebidas aparte</small></label>
+            <div class="counter"><button id="minus" type="button" aria-label="Quitar comensal">−</button>
+              <select id="people" aria-label="Comensales"><option>1</option><option selected>2</option><option>3</option><option>4</option><option>5</option><option>6</option></select>
+              <button id="plus" type="button" aria-label="Añadir comensal">+</button>
+            </div>
+          </div>
+          <label for="email">Tu correo electrónico</label>
+          <input type="email" required autocomplete="email" maxlength="254" id="email" placeholder="Aquí recibirás el bono">
+          <label class="terms"><input type="checkbox" required id="accepted"><span>Acepto las <a href="/condiciones/" target="_blank" rel="noopener">condiciones</a> y la <a href="/politica-privacidad/" target="_blank" rel="noopener">política de privacidad</a>. El bono se canjea completo en una sola reserva.</span></label>
+          <button type="submit" class="cta"><span>Pagar con tarjeta</span><strong id="total" aria-live="polite">76 €</strong></button>
+        </form>
+        <div class="share">
+          <button type="button" id="copy">Copiar enlace de pago</button>
+          <small>Comparte la compra con los comensales elegidos. Quien pague recibirá el bono.</small>
+        </div>
+      </div>
+      <div id="receipt" hidden>
+        <p id="details" role="status"></p>
+        <a id="open" class="cta" hidden>Ver disponibilidad y reservar ↗</a>
+        <button type="button" id="send" hidden>Copiar enlace del bono</button>
+        <a id="retry" href="./" hidden>Volver a la compra</a>
+      </div>
+      <p id="message" role="status"></p>
+      <input id="manual" readonly hidden aria-label="Enlace para copiar">
+      <noscript>Activa JavaScript para comprar un bono.</noscript>
+    </section>
+  </main>
+</body>
+</html>
