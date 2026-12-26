@@ -10,6 +10,8 @@ test('public pages have one accessible navigation and working local destinations
   assert.equal(header.length,1,page);
   assert.equal((header[0].match(/<nav\b/g)||[]).length,1,page);
   assert.match(header[0], /<nav\b[^>]*aria-label="Principal"/,page);
+  assert.equal((header[0].match(/href="\/entradas\/regala\/"/g)||[]).length,1,page);
+  assert.match(header[0], /Hablemos[^<]*<span[^>]*>↗<\/span><\/a><a class="header-gift" href="\/entradas\/regala\/">Regala Perigallo<\/a><\/nav>/,page);
   const controlled = header[0].match(/aria-controls="([^"]+)"/);
   assert.ok(controlled && header[0].includes(`id="${controlled[1]}"`),page);
   assert.match(html,/\/(?:journey|assets\/js\/brand-navigation)\.js/,page);
