@@ -1,48 +1,57 @@
 import { olive } from "./olive.mjs";
 
-export function renderGift({ jsPDF, qrcode, font, logo }, card) {
+export function renderGift({ jsPDF, qrcode, font, logo, display, italic }, card) {
   const pdf=new jsPDF({orientation:"portrait",unit:"mm",format:[148,210],compress:true});
   pdf.addFileToVFS("Geist-Regular.ttf",font);
   pdf.addFont("Geist-Regular.ttf","Geist","normal");
+  for(const [style,bytes] of [["normal",display],["italic",italic]]) {
+    pdf.addFileToVFS("Bodoni-"+style+".ttf",bytes);
+    pdf.addFont("Bodoni-"+style+".ttf","Bodoni",style);
+  }
   pdf.setProperties({title:"Regala Perigallo · Menú degustación",author:"Perigallo"});
-  const dark=[29,56,45],gold=[212,186,131],ivory=[252,249,241],bronze=[118,89,46];
+  const dark=[47,50,31],gold=[183,147,90],oliveInk=[83,86,52],ivory=[254,252,247],bronze=[126,89,45];
+  const type=style=>pdf.setFont(style==="body"?"Geist":"Bodoni",style==="italic"?"italic":"normal");
   function center(text,y,size,style="body",color=dark) {
-    pdf.setFont(style==="body"?"Geist":"times",style==="italic"?"italic":"normal");
-    pdf.setFontSize(size).setTextColor(...color);
+    type(style).setFontSize(size).setTextColor(...color);
     pdf.text(text,74,y,{align:"center"});
   }
-  function fitted(text,y,size,width=115) {
-    pdf.setFont("Geist","normal").setFontSize(size);
-    center(text,y,Math.min(size,size*width/Math.max(1,pdf.getTextWidth(text))));
+  function fitted(text,y,size,style="body",color=dark) {
+    type(style).setFontSize(size);
+    center(text,y,Math.min(size,size*115/Math.max(1,pdf.getTextWidth(text))),style,color);
   }
   pdf.setFillColor(...ivory).rect(0,0,148,210,"F");
-  pdf.setFillColor(...dark).rect(0,0,148,73,"F");
-  pdf.setDrawColor(...gold).setLineWidth(.24).rect(5,5,138,200);
-  pdf.setLineWidth(.10);
+  pdf.setDrawColor(...gold).setLineWidth(.23).rect(5,5,138,200);
+  pdf.setFillColor(...dark).rect(44,0,60,21,"F");
+  pdf.addImage(logo,"PNG",54,9,40,40*150/1240);
+  pdf.setLineWidth(.09);
   for(const flip of [true,false]){
     for(const path of olive()) {
-      const [x,y,...rest]=path.map((v,i)=>i%2?(flip?11+v*.57:62-v*.57):(flip?39-v*.44:109+v*.44));
+      const [x,y,...rest]=path.map((v,i)=>i%2?(flip?28+v*.37:50-v*.37):(flip?40-v*.33:108+v*.33));
       pdf.lines([rest.map((n,i)=>n-(i%2?y:x))],x,y,[1,1],"S",false);
     }
   }
-  pdf.addImage(logo,"PNG",53,13,42,42*150/1240);
-  center("Menú",34,30,"serif",ivory);
-  center("degustación",46,32,"italic",gold);
-  center(card.people===1?"PARA UNA PERSONA":"PARA "+["","","DOS","TRES","CUATRO","CINCO","SEIS"][card.people]+" PERSONAS",59,9,"body",ivory);
+  center("Menú",37,29,"serif");
+  center("degustación",49,31,"italic",oliveInk);
+  center(card.people===1?"PARA UNA PERSONA":"PARA "+["","","DOS","TRES","CUATRO","CINCO","SEIS"][card.people]+" PERSONAS",61,9,"body",bronze);
+  pdf.setLineWidth(.21).line(61,70,87,70);
   const title=card.recipient?"Para "+card.recipient:"Una mesa para ti";
-  fitted(title,91,19);
-  const note=card.message || "Hay regalos que se disfrutan sin prisa. Este es uno de ellos.";
-  let size=12, lines;
-  do {
-    pdf.setFont("Geist","normal").setFontSize(size);
-    lines=pdf.splitTextToSize(note,106);
-    if (lines.length <= 5 || size <= 9) break;
-    size -= .5;
-  } while (true);
-  const spacing=Math.min(5.7,28/lines.length);
-  lines.forEach((line,i)=>center(line,112+(i-(lines.length-1)/2)*spacing,size));
-  if(card.sender) fitted("De parte de "+card.sender,135,11);
-  pdf.setDrawColor(177,149,95).setLineWidth(.25).line(64,142,84,142);
+  const note=card.message;
+  const titleFont=/^[\u0020-\u00ff\u2010-\u201f]+$/.test(title)?"serif":"body";
+  fitted(title,note?86:100,22,titleFont);
+  if(note) {
+    const style=/^[\u0020-\u00ff\u2010-\u201f]+$/.test(note)?"italic":"body";
+    let size=14, lines;
+    do {
+      type(style).setFontSize(size);
+      lines=pdf.splitTextToSize(note,108);
+      if (lines.length <= 5 || size <= 9) break;
+      size -= .5;
+    } while (true);
+    const spacing=Math.min(6.6,32/lines.length);
+    lines.forEach((line,i)=>center(line,107+(i-(lines.length-1)/2)*spacing,size,style));
+  }
+  if(card.sender) fitted("De parte de "+card.sender,note?131:114,11,"body",bronze);
+  pdf.setLineWidth(.2).line(14,141,134,141);
   const qr=qrcode(0,"M");
   qr.addData(card.url,"Byte");
   qr.make();
@@ -86,8 +95,10 @@ export async function downloadCard(card) {
       reader.readAsDataURL(blob);
     });
   }
-  const [logo,font]=await Promise.all([asset("/brand/perigallo-lockup-white.png"),asset("/brand/Geist-Regular.ttf"),
+  const [logo,font,display,italic]=await Promise.all([
+    asset("/brand/perigallo-lockup-white.png"),asset("/brand/Geist-Regular.ttf"),
+    asset("/entradas/regala/bodoni-moda-latin-400-normal.ttf"), asset("/entradas/regala/bodoni-moda-latin-400-italic.ttf"),
     window.jspdf || loadScript("/assets/vendor/jspdf.umd.min.js"),
     window.qrcode || loadScript("/assets/vendor/qrcode-generator.min.js")]);
-  renderGift({jsPDF:window.jspdf.jsPDF,qrcode:window.qrcode,logo,font:font.split(",")[1]},card).save("Regala-Perigallo.pdf");
+  renderGift({jsPDF:window.jspdf.jsPDF,qrcode:window.qrcode,logo,font:font.split(",")[1],display:display.split(",")[1],italic:italic.split(",")[1]},card).save("Regala-Perigallo.pdf");
 }
