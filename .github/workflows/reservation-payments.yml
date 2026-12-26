@@ -44,6 +44,6 @@ jobs:
           node --test tests/admin-sales.test.mjs tests/reservation-payments.test.mjs
       - name: Exercise the real InnoDB reservation and payment lifecycle
         run: |
-          php -d disable_functions=mail tests/reservation-payments-test.php
+          php -d disable_functions=mail tests/gift-vouchers-test.php
           php -d disable_functions=mail tests/reservation-email-test.php
           php -d disable_functions=mail tests/holded-reservation-receipts-test.php

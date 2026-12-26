@@ -42,6 +42,22 @@ try {
         return $instance ??= new HoldedSyncService(Database::pdo(), new HoldedClient());
     };
 
+    if ($method === 'POST' && $path === '/gifts') {
+        header('Cache-Control: private, no-store');
+        if (!str_starts_with(strtolower($_SERVER['CONTENT_TYPE'] ?? ''), 'application/json') || (int)($_SERVER['CONTENT_LENGTH'] ?? 0) > 2048) {
+            throw new InvalidArgumentException('Solicitud de bono inválida.');
+        }
+        json_response(['ok'=>true, 'payment'=>$ticketing()->startGift(read_json_body())]);
+        return;
+    }
+    if ($method === 'GET' && in_array($path, ['/gifts/receipt','/gifts/verify'], true)) {
+        header('Cache-Control: private, no-store');
+        $token = (string)($_SERVER['HTTP_X_GIFT_TOKEN'] ?? '');
+        if (!preg_match('/^[0-9a-f]{64}$/D', $token)) throw new RuntimeException('Bono no disponible.',404);
+        json_response(['ok'=>true, 'gift'=>$ticketing()->giftStatus($token, $path === '/gifts/receipt')]);
+        return;
+    }
+
     if ($method === 'GET' && $path === '/reservation-receipt') {
         header('Cache-Control: private, no-store');
         header('X-Robots-Tag: noindex, nofollow');

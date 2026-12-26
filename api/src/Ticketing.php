@@ -12,6 +12,7 @@ use RuntimeException;
 final class Ticketing
 {
     use ReservationOperations;
+    use GiftVouchers;
     use SuiteExperienceSales;
     private ?DiscountCodes $discountCodes = null;
     private ?bool $cashOrderSchemaAvailable = null;
@@ -789,6 +790,10 @@ final class Ticketing
         $orderNumber = (string) ($params['DS_ORDER'] ?? '');
         if ($orderNumber === '' || !$this->redsys->validateSignature($merchantParameters, $signature, $orderNumber)) {
             throw new RuntimeException('Firma Redsys invalida.');
+        }
+
+        if (preg_match('/^[0-9]{4}BG[A-F0-9]{6}$/D', $orderNumber)) {
+            return $this->giftNotification($orderNumber, $params);
         }
 
         $notificationHash = hash('sha256', $merchantParameters . '|' . $signature);
@@ -3421,7 +3426,7 @@ final class Ticketing
         throw new RuntimeException('No se pudo generar numero de pedido Redsys.');
     }
 
-    private function redsysForm(string $redsysOrder, int $amountCents, array $event, string $publicToken, string $paymentMethod = 'card', ?string $returnPath = null): array
+    private function redsysForm(string $redsysOrder, int $amountCents, array $event, string $publicToken, string $paymentMethod = 'card', ?string $returnPath = null, ?string $description = null): array
     {
         $base = app_base_url();
         $params = [
@@ -3435,7 +3440,7 @@ final class Ticketing
             'DS_MERCHANT_URLOK' => $returnPath ? $base . $returnPath : $base . '/entradas/pago/correcto/?token=' . rawurlencode($publicToken),
             'DS_MERCHANT_URLKO' => $returnPath ? $base . $returnPath : $base . '/entradas/pago/error/?token=' . rawurlencode($publicToken),
             'DS_MERCHANT_MERCHANTNAME' => 'Perigallo',
-            'DS_MERCHANT_PRODUCTDESCRIPTION' => mb_substr('Entradas ' . preg_replace('/[^A-Za-z0-9 \\-]/', '', (string) $event['title']), 0, 120),
+            'DS_MERCHANT_PRODUCTDESCRIPTION' => $description ?? mb_substr('Entradas ' . preg_replace('/[^A-Za-z0-9 \\-]/', '', (string) $event['title']), 0, 120),
         ];
         if ($paymentMethod === 'bizum') {
             $params['DS_MERCHANT_PAYMETHODS'] = 'z';
