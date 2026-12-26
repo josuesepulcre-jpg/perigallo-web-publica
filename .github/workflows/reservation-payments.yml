@@ -41,7 +41,7 @@ jobs:
           php -l api/index.php
           node --check assets/js/admin-reservations.js
           node --check assets/js/reservation-payment.js
-          node --test tests/admin-sales.test.mjs tests/reservation-payments.test.mjs
+          node --test tests/gift-pdf.test.mjs tests/admin-sales.test.mjs tests/reservation-payments.test.mjs
       - name: Exercise the real InnoDB reservation and payment lifecycle
         run: |
           php -d disable_functions=mail tests/gift-vouchers-test.php
