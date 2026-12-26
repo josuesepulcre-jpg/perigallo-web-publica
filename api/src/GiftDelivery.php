@@ -22,16 +22,43 @@ final class GiftDelivery
         return $note;
     }
 
+    public static function destination(array $body, string $buyer): array
+    {
+        $method = $body['delivery'] ?? 'personal';
+        if ($method === 'personal') return [$method,null];
+        $contact = is_string($body['contact'] ?? null) ? trim($body['contact']) : '';
+        if ($method === 'email' && strlen($contact) <= 254 && filter_var($contact,FILTER_VALIDATE_EMAIL)) {
+            if (!strcasecmp($buyer,$contact)) throw new InvalidArgumentException('Para recibir el regalo en tu propio correo, elige «En mano».');
+            return [$method,$contact];
+        }
+        if ($method === 'whatsapp' && ($body['permission'] ?? false) === true) {
+            $phone = preg_replace('/[ ()-]/','',$contact);
+            if (preg_match('/^[67][0-9]{8}$/D',$phone)) $phone = '+34'.$phone;
+            if (preg_match('/^\+[1-9][0-9]{7,14}$/D',$phone)) {
+                $settings = json_decode((string)@file_get_contents(__DIR__.'/season-catalog.json'),true);
+                return [$method,($settings['whatsapp_delivery_mode'] ?? 'manual') === 'manual' ? null : substr($phone,1)];
+            }
+        }
+        throw new InvalidArgumentException('Comprueba los datos de entrega del regalo.');
+    }
+
+    public static function printCode(string $code): string
+    {
+        return strtoupper(substr(hash_hmac('sha256','perigallo-print-v1',$code),0,20));
+    }
+
     public static function invitation(array $row, string $code): array
     {
         $note = json_decode($row['dedication'] ?? '{}', true, 8, JSON_THROW_ON_ERROR);
         return self::note($note) + [
             'people'=>(int)$row['people'],
+            'printCode'=>implode('-',str_split(self::printCode($code),4)),
+            'expiresOn'=>$row['expires_on'],
             'url'=>app_base_url().'/entradas/regala/invitacion/#'.$code,
         ];
     }
 
-    public static function email(array $card, string $reference, int $amount, bool $attached): array
+    public static function email(array $card, string $reference, int $amount, bool $attached, string $delivery = ''): array
     {
         $base = htmlspecialchars(app_base_url(), ENT_QUOTES, 'UTF-8');
         $url = htmlspecialchars($card['url'], ENT_QUOTES, 'UTF-8');
@@ -39,9 +66,11 @@ final class GiftDelivery
         $title = $name === '' ? 'Una mesa para ti' : 'Para '.$name;
         $guests = $card['people'] === 1 ? '1 persona' : $card['people'].' personas';
         $pdf = $attached ? 'También tienes la tarjeta en el PDF adjunto, lista para imprimir.' : 'Puedes descargar la tarjeta en PDF desde la invitación.';
+        $date = implode('/',array_reverse(explode('-',$card['expiresOn'])));
+        $delivery .= " La comida debe celebrarse el $date o antes.";
         $subject = 'Tu regalo de Perigallo está listo';
         $text = "Gracias por regalar Perigallo.\n\nMenú degustación para $guests en Finca La Llaguna. Bebidas aparte.\n\n"
-            ."Comparte solo la invitación para que elijan día y hora según disponibilidad. El bono se canjea completo en una reserva.\n"
+            ."$delivery El bono se canjea completo en una reserva.\n"
             .$card['url']."\n\n$pdf\n\nCompra confirmada · ".($amount/100)." € · $reference";
         $price = number_format($amount/100, 2, ',', '.');
         $html = <<<HTML
@@ -62,7 +91,7 @@ final class GiftDelivery
 <p style="font:14px/1.6 Arial,sans-serif;margin:0">$guests · Bebidas aparte<br>Finca La Llaguna · Crevillent</p>
 </div></td></tr></table></td></tr>
 <tr><td style="padding:26px 8% 30px">
-<p style="margin:0 0 21px;font:16px/1.55 Arial,sans-serif;color:#434f47">Comparte la invitación para que puedan elegir fecha y hora. El precio solo aparece en este correo.</p>
+<p style="margin:0 0 21px;font:16px/1.55 Arial,sans-serif;color:#434f47">$delivery El precio solo aparece en este correo.</p>
 <a style="display:inline-block;background:#21392f;color:#fff;text-decoration:none;padding:17px 30px;font:16px Arial,sans-serif" href="$url">Abrir la invitación &#8599;</a>
 <p style="font:14px/1.55 Arial,sans-serif;margin:22px 0 0;color:#575c53">$pdf</p></td></tr>
 <tr><td style="padding:22px 7%;border-top:1px solid #dcd7ca">
@@ -74,15 +103,71 @@ HTML;
         return compact('subject','text','html');
     }
 
-    public static function send(string $email, array $card, string $reference, int $amount): bool
+    public static function recipientEmail(array $card): array
     {
+        $subject = 'Te han regalado una mesa en Perigallo';
+        $title = $card['recipient'] ? 'Para '.$card['recipient'] : 'Una mesa para ti';
+        $message = $card['message'] ?: 'Te esperamos en Finca La Llaguna.';
+        $sender = $card['sender'] ? 'De parte de '.$card['sender'] : '';
+        $date = implode('/',array_reverse(explode('-',$card['expiresOn'])));
+        $menu = 'Menú degustación para '.($card['people']===1 ? '1 persona' : $card['people'].' personas');
+        $info = "El menú ya está pagado. Bebidas aparte. Elige una fecha hasta el $date incluido, según disponibilidad. Un solo canje para todo el grupo.";
+        $code = $card['printCode'];
+        $url = $card['url'];
+        $text = "$title\n$message\n$sender\n\n$menu · Finca La Llaguna, Crevillent\n$info\n\nAbrir invitación y reservar: $url\n\nTambién puedes introducir $code en reservas.perigallo.com/reservar.";
+        [$title,$message,$sender,$url,$base] = array_map(fn($v)=>htmlspecialchars($v,ENT_QUOTES,'UTF-8'),[$title,$message,$sender,$url,app_base_url()]);
+        $html = <<<HTML
+<!doctype html><html lang="es"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>$subject</title>
+<body style="background:#ebe9e1;color:#21392f;margin:0;padding:24px 12px;font:16px/1.55 Arial,sans-serif">
+<table role="presentation" align="center" width="100%" cellspacing="0" style="max-width:540px;background:#fcfaf4;text-align:center">
+<tr><td style="padding:10px;background:#21392f;color:#faf6e9"><div style="border:1px solid #b9a376;padding:35px 12px">
+<img alt="Perigallo" width="155" src="$base/brand/perigallo-lockup-white.png">
+<h1 style="font:italic 34px/1.15 Georgia,serif;color:#e3cda3;margin:25px 0 0;overflow-wrap:anywhere">$title</h1></div></td></tr>
+<tr><td style="padding:32px 7%;overflow-wrap:anywhere"><p style="font:italic 23px/1.4 Georgia,serif;margin:0">$message</p><p>$sender</p>
+<p style="color:#9e8250">────</p><strong>$menu</strong><br>Finca La Llaguna · Crevillent
+<p style="font-size:15px;color:#434f47">$info</p>
+<a style="display:inline-block;background:#21392f;color:#fff;text-decoration:none;padding:15px 24px;margin:6px 0" href="$url">Abrir invitación y reservar &#8599;</a>
+<p style="font-size:14px">También puedes usar este código en <a style="color:#21392f" href="https://reservas.perigallo.com/reservar">Reservas</a></p>
+<strong style="font:16px monospace">$code</strong></td></tr></table></body></html>
+HTML;
+        return compact('subject','text','html');
+    }
+
+    public static function deliver(array $gift, string $code): array
+    {
+        $reference = $gift['reference'];
+        $card = self::invitation($gift,$code);
         $pdf = null;
         try {
             $pdf = (new TicketDocumentService())->giftDocument($card);
         } catch (Throwable) {
             error_log("Gift PDF unavailable: $reference");
         }
-        $content = self::email($card, $reference, $amount, $pdf !== null);
+        $recipient = null;
+        $delivery = 'Entrega la tarjeta en mano o comparte el enlace de la invitación.';
+        if ($gift['delivery_method'] === 'whatsapp' && !$gift['delivery_contact']) {
+            $recipient = 'manual';
+            $delivery = 'Para enviar el regalo, confirma el mensaje de WhatsApp desde la pantalla de compra o comparte el enlace de la invitación.';
+        } elseif ($gift['delivery_method'] !== 'personal') {
+            $whatsapp = $gift['delivery_method'] === 'whatsapp';
+            try {
+                $sent = $whatsapp
+                    ? (new WhatsAppDeliveryService())->sendGift($gift['delivery_contact'],$card,$code)
+                    : self::sendMessage($gift['delivery_contact'],self::recipientEmail($card),$pdf);
+            } catch (Throwable) { $sent = false; }
+            $recipient = $sent ? 'sent' : 'failed';
+            $delivery = $sent ? 'Hemos enviado la invitación por '.($whatsapp?'WhatsApp.':'correo electrónico.')
+                : 'No se ha podido confirmar el envío al destinatario. Comparte tú la invitación.';
+        }
+        try {
+            $content = self::email($card,$reference,(int)$gift['amount_cents'],$pdf !== null,$delivery);
+            $buyer = self::sendMessage($gift['buyer_email'],$content,$pdf);
+        } catch (Throwable) { $buyer = false; }
+        return compact('buyer','recipient');
+    }
+
+    private static function sendMessage(string $email, array $content, ?string $pdf): bool
+    {
         $mixed = 'gift-'.bin2hex(random_bytes(12));
         $alt = 'message-'.bin2hex(random_bytes(12));
         $body = "--$mixed\r\nContent-Type: multipart/alternative; boundary=\"$alt\"\r\n\r\n";

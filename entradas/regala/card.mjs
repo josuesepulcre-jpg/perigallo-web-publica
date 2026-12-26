@@ -21,6 +21,13 @@ export function letter(container,card) {
   note.querySelector(".dedication").textContent=card.message || "Hay regalos que se disfrutan sin prisa. Este es uno de ellos.";
   note.querySelector(".signature").textContent=card.sender?"De parte de "+card.sender:"";
   if(card.bookingUrl) {
+    const expiry=document.createElement("p");
+    expiry.className="fine";
+    expiry.textContent="Menú pagado · Disfrútalo hasta el "+card.expiresOn.split("-").reverse().join("/")+" incluido";
+    const code=document.createElement("p");
+    code.className="code";
+    code.textContent=card.printCode;
+    note.append(expiry,code);
     const link=document.createElement("a");
     link.className="cta";
     link.textContent="Elegir fecha y hora   →";
@@ -29,7 +36,7 @@ export function letter(container,card) {
   } else {
     const label=document.createElement("p");
     label.className="label";
-    label.textContent="Vista previa · Sin validez";
+    label.textContent="Vista previa · 3 meses desde el pago";
     note.append(label);
   }
   container.replaceChildren(cover(card),note);
@@ -42,7 +49,7 @@ export function enableDownload(card) {
     const feedback=document.querySelector(".feedback");
     feedback.textContent="";
     try {
-      const {downloadCard}=await import("./card-pdf.mjs");
+      const {downloadCard}=await import("./card-pdf.mjs?v=3");
       await downloadCard(card);
     } catch {
       feedback.textContent="No se ha podido descargar el PDF. El enlace de la invitación sigue disponible.";

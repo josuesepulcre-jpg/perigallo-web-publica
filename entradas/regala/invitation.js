@@ -1,10 +1,14 @@
-import { letter,enableDownload } from "./card.mjs";
+import { letter,enableDownload } from "./card.mjs?v=3";
 async function openInvitation(){
   const target=document.getElementById("invitation");
   const token=location.hash.slice(1);
   try {
     if(!/^[a-f0-9]{64}$/.test(token)) throw Error();
     const response=await fetch("/api/gifts/invitation",{headers:{"X-Gift-Token":token},cache:"no-store"});
+    if(response.status===410) {
+      target.innerHTML='<div class="letter"><h2>Esta tarjeta ha caducado.</h2><a class="cta" href="/contacto/">Contactar con Perigallo ↗</a></div>';
+      return;
+    }
     if(!response.ok) throw Error();
     const {gift}=await response.json();
     if(!gift?.bookingUrl || !gift.people) throw Error();
