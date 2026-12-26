@@ -114,13 +114,18 @@ final class TicketDocumentService
         ];
     }
 
-    private function render(array $payload): string
+    public function giftDocument(array $card): string
+    {
+        return $this->render($card, true);
+    }
+
+    private function render(array $payload, bool $gift = false): string
     {
         if (!function_exists('proc_open')) {
             throw new RuntimeException('El servidor no permite generar el PDF de entradas todavía.');
         }
         $node = env_value('TICKET_PDF_NODE_BINARY', 'node') ?: 'node';
-        $renderer = dirname(__DIR__) . '/scripts/render-ticket-pdf.mjs';
+        $renderer = dirname(__DIR__) . ($gift ? '/scripts/render-gift-pdf.mjs' : '/scripts/render-ticket-pdf.mjs');
         if (!is_file($renderer)) {
             throw new RuntimeException('No se encuentra el renderizador local del PDF de entradas.');
         }

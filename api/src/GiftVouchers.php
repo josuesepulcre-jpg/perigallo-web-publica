@@ -34,6 +34,7 @@ trait GiftVouchers
             || strlen($email) > 254 || !filter_var($email, FILTER_VALIDATE_EMAIL)) {
             throw new InvalidArgumentException('Revisa el correo, los comensales y las condiciones.');
         }
+        $dedication = json_encode(GiftDelivery::note($body), JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE);
         $environment = $this->giftEnvironment();
         $this->redsys->assertConfigured();
         if (env_value('REDSYS_CURRENCY','978') !== '978' || env_value('REDSYS_TRANSACTION_TYPE','0') !== '0') {
@@ -51,8 +52,8 @@ trait GiftVouchers
         $form = $this->redsysForm($reference, $amount, ['title'=>'Menu degustacion'], '', 'card',
             '/entradas/regala/?pedido='.$reference, 'Bono regalo Perigallo - menu degustacion sin bebidas');
         $this->pdo->prepare('INSERT INTO gift_vouchers
-            (reference,environment,receipt_hash,buyer_email,people,amount_cents,origin_hash) VALUES (?,?,?,?,?,?,?)')
-            ->execute([$reference,$environment,$receiptHash,$email,$people,$amount,$origin]);
+            (reference,environment,receipt_hash,buyer_email,people,amount_cents,origin_hash,dedication) VALUES (?,?,?,?,?,?,?,?)')
+            ->execute([$reference,$environment,$receiptHash,$email,$people,$amount,$origin,$dedication]);
         return $form + ['receipt'=>$receipt, 'reference'=>$reference];
     }
 
@@ -77,13 +78,12 @@ trait GiftVouchers
             WHERE reference=? AND status='pending'");
         $update->execute([$accepted?'paid':'denied', $response, $accepted?hash('sha256',$code):null, (int)$accepted, $reference]);
         if ($accepted && $update->rowCount() === 1) {
-            $url = $this->giftUrl($code);
-            $body = "Gracias por regalar Perigallo.\n\nPedido $reference · ".($gift['amount_cents']/100)." €\n"
-                ."Menú degustación para ".$gift['people']." ".((int)$gift['people']===1?'persona':'personas').". Bebidas aparte.\n\n"
-                ."Comparte este enlace privado con quien recibe el regalo para elegir fecha y hora en Finca La Llaguna. "
-                ."Se utiliza en una sola reserva, según disponibilidad.\n\n".$url;
-            $result = $this->mailer->sendLeadNotification($gift['buyer_email'], 'Tu bono regalo Perigallo', $body);
-            if ($result['sent']) {
+            try {
+                $sent = GiftDelivery::send($gift['buyer_email'], GiftDelivery::invitation($gift,$code), $reference, (int)$gift['amount_cents']);
+            } catch (\Throwable) {
+                $sent = false;
+            }
+            if ($sent) {
                 $this->pdo->prepare('UPDATE gift_vouchers SET emailed_at=NOW() WHERE reference=?')->execute([$reference]);
             } else {
                 error_log("Gift delivery failed: $reference");
@@ -98,19 +98,22 @@ trait GiftVouchers
         return $base.'/reservar?bono=1#'.$code;
     }
 
-    public function giftStatus(string $token, bool $isReceipt): array
+    public function giftStatus(string $token, bool $isReceipt, bool $invitation = false): array
     {
         $column = $isReceipt ? 'receipt_hash' : 'voucher_hash';
         $q = $this->pdo->prepare("SELECT * FROM gift_vouchers WHERE $column=? AND environment=?");
         $q->execute([hash('sha256',$token), $this->giftEnvironment()]);
         $row = $q->fetch();
         if (!$row || (!$isReceipt && $row['status'] !== 'paid')) throw new RuntimeException('Bono no disponible.',404);
+        if ($invitation && !$isReceipt) {
+            return GiftDelivery::invitation($row,$token) + ['bookingUrl'=>$this->giftUrl($token)];
+        }
         $data = ['reference'=>$row['reference'], 'people'=>(int)$row['people'], 'amountCents'=>(int)$row['amount_cents'],
             'status'=>$row['status'], 'menuId'=>'perigallo-degustacion', 'environment'=>$row['environment']];
         if ($isReceipt && $row['status'] === 'paid') {
             $code = $this->giftCode($row['reference'],$row['receipt_hash']);
             if (!hash_equals($row['voucher_hash'], hash('sha256',$code))) throw new RuntimeException('Consulta tu correo o contacta con Perigallo.',409);
-            $data += ['url'=>$this->giftUrl($code), 'emailed'=>!empty($row['emailed_at'])];
+            $data += GiftDelivery::invitation($row,$code) + ['emailed'=>!empty($row['emailed_at'])];
         }
         return $data;
     }

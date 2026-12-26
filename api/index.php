@@ -50,11 +50,11 @@ try {
         json_response(['ok'=>true, 'payment'=>$ticketing()->startGift(read_json_body())]);
         return;
     }
-    if ($method === 'GET' && in_array($path, ['/gifts/receipt','/gifts/verify'], true)) {
+    if ($method === 'GET' && in_array($path, ['/gifts/receipt','/gifts/verify','/gifts/invitation'], true)) {
         header('Cache-Control: private, no-store');
         $token = (string)($_SERVER['HTTP_X_GIFT_TOKEN'] ?? '');
         if (!preg_match('/^[0-9a-f]{64}$/D', $token)) throw new RuntimeException('Bono no disponible.',404);
-        json_response(['ok'=>true, 'gift'=>$ticketing()->giftStatus($token, $path === '/gifts/receipt')]);
+        json_response(['ok'=>true, 'gift'=>$ticketing()->giftStatus($token, $path === '/gifts/receipt', $path === '/gifts/invitation')]);
         return;
     }
 
