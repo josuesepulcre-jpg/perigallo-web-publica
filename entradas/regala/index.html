@@ -5,72 +5,93 @@
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <meta name="referrer" content="no-referrer">
   <title>Regala Perigallo · Menú degustación</title>
-  <meta name="description" content="Una mesa en Finca La Llaguna. Personaliza tu bono para el menú degustación, 38 € por persona sin bebidas. Quien lo recibe elige la fecha.">
+  <meta name="description" content="Regala una comida en Finca La Llaguna. Menú degustación, 38 € por persona sin bebidas. Personaliza la tarjeta para enviarla o imprimirla.">
   <link rel="icon" href="/favicon.svg">
+  <link rel="preload" href="papeleria.webp" as="image">
   <link rel="stylesheet" href="/brand/fonts.css">
-  <link rel="stylesheet" href="regala.css?v=3">
-  <script type="module" src="regala.js?v=3"></script>
+  <link rel="stylesheet" href="regala.css?v=4">
+  <script type="module" src="regala.js?v=4"></script>
 </head>
 <body>
   <header class="masthead">
     <a class="brand" href="/" aria-label="Perigallo · Inicio"><img src="/brand/perigallo-lockup-white.svg" alt="Perigallo"></a>
-    <a href="/contacto/">Contacto <span aria-hidden="true">↗</span></a>
+    <nav>
+      <a href="https://reservas.perigallo.com/reservar" class="redeem"><svg aria-hidden="true" viewBox="0 0 24 24"><rect x="2" y="5" width="20" height="14" rx="1.5"/><path d="M2 10h20M9 5v14M9 10C3 10 5 5 7 7l2 3c6 0 4-5 2-3z"/></svg>Canjear tarjeta</a>
+      <a href="/contacto/">Contacto <span aria-hidden="true">↗</span></a>
+    </nav>
   </header>
   <main class="shop">
     <div class="still">
-      <div class="stationery">
-        <div class="envelope" aria-hidden="true"></div>
-        <div id="cover"></div>
-      </div>
-      <button type="button" class="view" id="view"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M2 12Q12 -3 22 12Q12 27 2 12Z"/><circle cx="12" cy="12" r="3.3"/></svg>Ver la invitación</button>
+      <div id="cover"></div>
+      <button type="button" class="view" id="view"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M2 12Q12 -3 22 12Q12 27 2 12Z"/><circle cx="12" cy="12" r="3.3"/></svg>Ver invitación</button>
     </div>
     <section class="shop-content">
       <div id="buy">
-        <p class="label eyebrow">Finca La Llaguna · Crevillent</p>
-        <h1>Regala <em>Perigallo.</em></h1>
-        <p class="intro">Regala una comida en Finca La Llaguna. Quien reciba el regalo tendrá tres meses desde el pago para disfrutarlo.</p>
+        <nav class="steps" aria-label="Pasos de la compra">
+          <button type="button" id="first" aria-current="step"><span>01</span> Tu regalo</button>
+          <button type="button" id="second"><span>02</span> Entrega y pago</button>
+        </nav>
         <form>
-          <div class="line">
-            <label for="people">Menú degustación<small>38 € por persona · Bebidas aparte</small></label>
-            <div class="counter"><button id="minus" type="button" aria-label="Quitar comensal">−</button>
-              <select id="people" aria-label="Número de comensales"><option>1</option><option selected>2</option><option>3</option><option>4</option><option>5</option><option>6</option></select>
-              <button id="plus" type="button" aria-label="Añadir comensal">+</button>
+          <section id="personalize">
+            <h1 tabindex="-1">Regala <em>Perigallo</em></h1>
+            <p class="intro">Una mesa en Finca La Llaguna, Crevillent. Quien reciba la tarjeta tendrá tres meses desde el pago para disfrutarla.</p>
+            <div class="line">
+              <label for="people">Menú degustación<small>38 € por persona · Bebidas aparte</small></label>
+              <div class="counter"><button id="minus" type="button" aria-label="Quitar comensal">−</button>
+                <select id="people" aria-label="Número de comensales"><option>1</option><option selected>2</option><option>3</option><option>4</option><option>5</option><option>6</option></select>
+                <button id="plus" type="button" aria-label="Añadir comensal">+</button>
+              </div>
             </div>
-          </div>
-          <div class="pair">
-            <label>Para <small>Opcional</small><input type="text" id="recipient" autocomplete="off" maxlength="40" placeholder="Quién lo recibe"></label>
-            <label>De <small>Opcional</small><input type="text" id="sender" maxlength="40" autocomplete="off" placeholder="Tu nombre"></label>
-          </div>
-          <label>Dedicatoria <span class="optional">(opcional)</span> <small id="length">0 / 180</small>
-            <textarea maxlength="180" rows="2" id="message" placeholder="Unas palabras para acompañar el regalo…"></textarea>
-          </label>
-          <fieldset id="delivery">
-            <legend>¿Cómo quieres entregarlo?</legend>
-            <div class="methods">
-              <label><input type="radio" name="delivery" value="personal" checked><span>En mano</span></label>
-              <label><input type="radio" name="delivery" value="email"><span>Por correo</span></label>
-              <label><input type="radio" name="delivery" value="whatsapp"><span>WhatsApp</span></label>
+            <div class="pair">
+              <label>Para<input type="text" id="recipient" autocomplete="off" maxlength="40" placeholder="Quién lo recibe"></label>
+              <label>De<input type="text" id="sender" maxlength="40" autocomplete="off" placeholder="Tu nombre"></label>
             </div>
-            <p class="hint" id="guide" aria-live="polite"></p>
-            <label id="toEmail" hidden>Correo de quien recibe el regalo<input type="email" id="mailTo" maxlength="254" autocomplete="off" disabled></label>
-            <label id="toPhone" hidden>Móvil de quien recibe el regalo<input type="tel" placeholder="+34 600 000 000" id="phoneTo" autocomplete="off" maxlength="24" disabled></label>
-            <label class="terms" id="consent" hidden><input type="checkbox" id="permission" disabled>Quien recibe el regalo acepta que Perigallo le envíe la invitación por WhatsApp.</label>
+            <label class="note-label" for="message">Dedicatoria <small id="length">0 / 180</small></label>
+            <textarea maxlength="180" rows="2" id="message" placeholder="Escribe unas palabras para esa persona…"></textarea>
+            <div class="note-actions">
+              <small>Personalización opcional</small>
+              <button type="button" id="ideas" aria-expanded="false" aria-controls="suggestions">Ideas para escribir <span aria-hidden="true">+</span></button>
+            </div>
+            <div id="suggestions" hidden>
+              <button type="button">Por todas las veces que dijimos «a ver cuándo comemos juntos». Esta vez invito yo.</button>
+              <button type="button">Feliz cumpleaños. Que este año te traiga sobremesas largas y buena compañía.</button>
+              <button type="button">Gracias por estar siempre. Ojalá esta comida te haga tanta ilusión como a mí regalártela.</button>
+            </div>
+            <button type="button" class="cta" id="next">
+              <span>Continuar</span><span><b id="total" aria-live="polite">76 €</b><span aria-hidden="true">⟶</span></span>
+            </button>
+            <div class="actions centered">
+              <button type="button" id="copy"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M10 14a5 5 0 0 1 0-7l3-3a5 5 0 0 1 7 7l-3 3m-3-4a5 5 0 0 1 0 7l-3 3a5 5 0 0 1-7-7l3-3"/></svg>Copiar enlace de pago</button>
+            </div>
+          </section>
+          <fieldset id="checkout" hidden disabled>
+            <h1 tabindex="-1">La <em>entrega</em></h1>
+            <div class="recap"><span id="selection"></span><button type="button" id="edit">Editar</button></div>
+            <fieldset id="delivery">
+              <legend>¿Cómo quieres entregarlo?</legend>
+              <div class="methods">
+                <label><input type="radio" name="delivery" value="personal" checked><span><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M4 10V6h16v4M3 10h18v11H3zM12 6v15M12 6C4 6 6 0 9 2l3 4c8 0 6-6 3-4z"/></svg>En mano</span></label>
+                <label><input type="radio" name="delivery" value="email"><span><svg aria-hidden="true" viewBox="0 0 24 24"><rect x="2" y="5" width="20" height="14" rx="1"/><path d="m3 6 9 7 9-7"/></svg>Por correo</span></label>
+                <label><input type="radio" name="delivery" value="whatsapp"><span><svg aria-hidden="true" viewBox="0 0 24 24"><path d="m3 21 1.4-5A9.4 9.4 0 1 1 8 19.8Z"/><path d="M8 7c-3 3 6 12 9 9l.4-2-3-1.6-1.2 1.3a9 9 0 0 1-3.1-3l1-1L9.7 7Z"/></svg>WhatsApp</span></label>
+              </div>
+              <p class="hint" id="guide" aria-live="polite"></p>
+              <label id="toEmail" hidden>Correo de quien recibe el regalo<input type="email" placeholder="Correo del destinatario" id="mailTo" maxlength="254" autocomplete="off" disabled></label>
+              <label id="toPhone" hidden>Móvil de quien recibe el regalo<input type="tel" placeholder="+34 600 000 000" id="phoneTo" autocomplete="off" maxlength="24" disabled></label>
+              <label class="terms" id="consent" hidden><input type="checkbox" id="permission" disabled>El destinatario acepta recibir la invitación por WhatsApp de Perigallo.</label>
+            </fieldset>
+            <label>Tu correo electrónico<input type="email" required autocomplete="email" maxlength="254" id="email" placeholder="nombre@ejemplo.com"></label>
+            <p class="hint">Te enviaremos el justificante, el enlace privado y la tarjeta para imprimir. Solo tú verás el importe.</p>
+            <label class="terms"><input type="checkbox" required id="accepted"><span>Acepto las <a href="/condiciones/" target="_blank" rel="noopener">condiciones</a> y la <a href="/politica-privacidad/" target="_blank" rel="noopener">política de privacidad</a>. Una reserva para todo el grupo, según disponibilidad.</span></label>
+            <button type="submit" class="cta" id="pay">
+              <span><svg aria-hidden="true" viewBox="0 0 24 24"><rect x="5" y="10" width="14" height="11" rx="1"/><path d="M8 10V7a4 4 0 018 0v3M12 14v3"/></svg>Pagar con tarjeta</span>
+              <b id="payTotal">76 €</b>
+            </button>
+            <div class="actions centered"><button type="button" id="preview">Revisar la invitación</button></div>
           </fieldset>
-          <label>Tu correo electrónico<input type="email" required autocomplete="email" maxlength="254" id="email" placeholder="nombre@ejemplo.com"></label>
-          <p class="hint">Recibirás el justificante de pago, el enlace privado y la tarjeta para imprimir. Solo tú verás el importe.</p>
-          <label class="terms"><input type="checkbox" required id="accepted"><span>Acepto las <a href="/condiciones/" target="_blank" rel="noopener">condiciones</a> y la <a href="/politica-privacidad/" target="_blank" rel="noopener">política de privacidad</a>. Una sola reserva para todos los comensales, según disponibilidad.</span></label>
-          <button type="submit" class="cta">
-            <span><svg aria-hidden="true" viewBox="0 0 24 24"><rect x="5" y="10" width="14" height="11" rx="1"/><path d="M8 10V7a4 4 0 018 0v3M12 14v3"/></svg>Pagar con tarjeta</span>
-            <span><b id="total" aria-live="polite">76 €</b> <span aria-hidden="true">→</span></span>
-          </button>
         </form>
-        <div class="actions">
-          <button id="preview">Vista previa del regalo</button>
-          <button id="copy">Copiar enlace de pago</button>
-        </div>
       </div>
       <div id="receipt" hidden>
-        <p class="label eyebrow" id="status">Tu pedido</p>
+        <p class="label" id="status">Tu pedido</p>
         <h1 id="title">Un momento…</h1>
         <p id="details" role="status"></p>
         <div id="ready" hidden>

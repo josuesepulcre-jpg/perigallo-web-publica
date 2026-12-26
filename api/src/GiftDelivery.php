@@ -73,33 +73,27 @@ final class GiftDelivery
             ."$delivery El bono se canjea completo en una reserva.\n"
             .$card['url']."\n\n$pdf\n\nCompra confirmada · ".($amount/100)." € · $reference";
         $price = number_format($amount/100, 2, ',', '.');
-        $html = <<<HTML
-<!doctype html><html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>$subject</title></head>
-<body style="margin:0;background:#ebe9e1;font:16px Arial,sans-serif;color:#233c31">
-<div style="display:none;max-height:0;overflow:hidden">Abre tu invitación y compártela sin mostrar el importe de la compra.</div>
-<table role="presentation" width="100%" cellspacing="0" cellpadding="0"><tr><td align="center" style="padding:20px 10px">
-<table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="max-width:560px;background:#fcfaf4;text-align:center">
-<tr><td style="background:#21392f;padding:27px 12px"><img width="155" src="$base/brand/perigallo-lockup-white.png" alt="Perigallo" style="color:#fff"></td></tr>
-<tr><td style="padding:34px 7% 25px">
-<p style="margin:0 0 15px;font:11px Arial,sans-serif;letter-spacing:2px;color:#78613c">COMPRA CONFIRMADA</p>
-<h1 style="font:normal 37px/1.1 Georgia,serif;margin:0 0 14px">Tu regalo está listo.</h1>
-<p style="font:16px/1.5 Arial,sans-serif;color:#4c534c;margin:0">Gracias por regalar una mesa en Perigallo.</p></td></tr>
-<tr><td style="padding:0 7%"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="text-align:center;background:#21392f;color:#faf6e9">
-<tr><td style="padding:7px"><div style="border:1px solid #b9a376;padding:26px 12px">
-<p style="font:italic 26px/1.2 Georgia,serif;color:#e3cda3;margin:0 0 14px;overflow-wrap:anywhere">$title</p>
-<p style="font:normal 22px/1.2 Georgia,serif;margin:0 0 10px">Menú degustación</p>
+        $html = self::stationery($base,$subject,<<<HTML
+<tr><td style="padding:34px 7% 26px">
+<p style="margin:0 0 15px;font:11px Arial,sans-serif;letter-spacing:2px;color:#79592e">COMPRA CONFIRMADA</p>
+<h1 style="font:normal 37px/1.12 Georgia,serif;margin:0 0 16px;letter-spacing:-1px">Tu regalo <i>está listo.</i></h1>
+<p style="font:16px/1.55 Arial,sans-serif;margin:0;color:#555449">$delivery</p>
+</td></tr>
+<tr><td style="padding:0 7%">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="text-align:center;background:#f4efe3;color:#30351f;border:1px solid #cab696">
+<tr><td style="padding:24px 12px">
+<p style="font:italic 27px/1.2 Georgia,serif;color:#69512d;margin:0 0 14px;overflow-wrap:anywhere;word-break:break-word">$title</p>
+<p style="font:normal 21px/1.2 Georgia,serif;margin:0 0 8px">Menú degustación</p>
 <p style="font:14px/1.6 Arial,sans-serif;margin:0">$guests · Bebidas aparte<br>Finca La Llaguna · Crevillent</p>
-</div></td></tr></table></td></tr>
-<tr><td style="padding:26px 8% 30px">
-<p style="margin:0 0 21px;font:16px/1.55 Arial,sans-serif;color:#434f47">$delivery El precio solo aparece en este correo.</p>
-<a style="display:inline-block;background:#21392f;color:#fff;text-decoration:none;padding:17px 30px;font:16px Arial,sans-serif" href="$url">Abrir la invitación &#8599;</a>
-<p style="font:14px/1.55 Arial,sans-serif;margin:22px 0 0;color:#575c53">$pdf</p></td></tr>
+</td></tr></table></td></tr>
+<tr><td style="padding:25px 7% 28px">
+<a style="display:inline-block;background:#373e24;color:#fff;text-decoration:none;padding:17px 25px;font:16px Arial,sans-serif" href="$url">Abrir la invitación &#8599;</a>
+<p style="font:14px/1.6 Arial,sans-serif;margin:20px 0 0;color:#5a594f">$pdf El precio solo figura en tu justificante.</p></td></tr>
 <tr><td style="padding:22px 7%;border-top:1px solid #dcd7ca">
-<table role="presentation" width="100%"><tr><td align="left" style="font:13px Arial,sans-serif;color:#545749">Pedido $reference</td><td align="right" style="font:bold 15px Arial,sans-serif">Pagado · $price €</td></tr></table>
-<p style="margin:18px 0 0;font:13px/1.55 Arial,sans-serif;color:#535d54">Un solo canje para todos los comensales, sujeto a disponibilidad.<br><a style="color:#324839" href="$base/contacto/">Contactar con Perigallo</a></p>
-</td></tr><tr><td style="padding:20px;background:#21392f;color:#e3cda3;font:10px Arial,sans-serif;letter-spacing:3px">EL GUSTO DE CELEBRAR</td></tr>
-</table></td></tr></table></body></html>
-HTML;
+<table role="presentation" width="100%"><tr><td align="left" style="font:13px Arial,sans-serif;color:#545749">Pedido $reference</td><td align="right" style="font:500 15px Arial,sans-serif">Pagado · $price €</td></tr></table>
+<p style="margin:16px 0 0;font:13px/1.55 Arial,sans-serif;color:#555449">Un solo canje para todos los comensales, sujeto a disponibilidad.<br><a style="color:#373e24" href="$base/contacto/">Contactar con Perigallo</a></p>
+</td></tr>
+HTML);
         return compact('subject','text','html');
     }
 
@@ -116,21 +110,37 @@ HTML;
         $url = $card['url'];
         $text = "$title\n$message\n$sender\n\n$menu · Finca La Llaguna, Crevillent\n$info\n\nAbrir invitación y reservar: $url\n\nTambién puedes introducir $code en reservas.perigallo.com/reservar.";
         [$title,$message,$sender,$url,$base] = array_map(fn($v)=>htmlspecialchars($v,ENT_QUOTES,'UTF-8'),[$title,$message,$sender,$url,app_base_url()]);
-        $html = <<<HTML
-<!doctype html><html lang="es"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>$subject</title>
-<body style="background:#ebe9e1;color:#21392f;margin:0;padding:24px 12px;font:16px/1.55 Arial,sans-serif">
-<table role="presentation" align="center" width="100%" cellspacing="0" style="max-width:540px;background:#fcfaf4;text-align:center">
-<tr><td style="padding:10px;background:#21392f;color:#faf6e9"><div style="border:1px solid #b9a376;padding:35px 12px">
-<img alt="Perigallo" width="155" src="$base/brand/perigallo-lockup-white.png">
-<h1 style="font:italic 34px/1.15 Georgia,serif;color:#e3cda3;margin:25px 0 0;overflow-wrap:anywhere">$title</h1></div></td></tr>
-<tr><td style="padding:32px 7%;overflow-wrap:anywhere"><p style="font:italic 23px/1.4 Georgia,serif;margin:0">$message</p><p>$sender</p>
-<p style="color:#9e8250">────</p><strong>$menu</strong><br>Finca La Llaguna · Crevillent
-<p style="font-size:15px;color:#434f47">$info</p>
-<a style="display:inline-block;background:#21392f;color:#fff;text-decoration:none;padding:15px 24px;margin:6px 0" href="$url">Abrir invitación y reservar &#8599;</a>
-<p style="font-size:14px">También puedes usar este código en <a style="color:#21392f" href="https://reservas.perigallo.com/reservar">Reservas</a></p>
-<strong style="font:16px monospace">$code</strong></td></tr></table></body></html>
-HTML;
+        $html = self::stationery($base,$subject,<<<HTML
+<tr><td><a href="$url"><img src="$base/entradas/regala/portada.jpg" width="560" style="display:block;width:100%;height:auto;color:#373e24" alt="Invitación al menú degustación en Finca La Llaguna"></a></td></tr>
+<tr><td style="padding:30px 7% 26px;overflow-wrap:anywhere;word-break:break-word">
+<h1 style="font:normal 36px/1.12 Georgia,serif;margin:0 0 18px;letter-spacing:-1px">$title</h1>
+<p style="font:italic 22px/1.45 Georgia,serif;margin:0">$message</p>
+<p style="font:15px/1.55 Arial,sans-serif;margin:14px 0 0;color:#77582d">$sender</p>
+</td></tr>
+<tr><td style="padding:0 7% 25px">
+<p style="margin:0 0 7px;border-top:1px solid #d6cbb6;padding-top:24px;font:normal 22px/1.25 Georgia,serif">$menu</p>
+<p style="margin:0;font:15px/1.5 Arial,sans-serif">Finca La Llaguna · Crevillent</p>
+<p style="font:15px/1.6 Arial,sans-serif;color:#555449;margin:14px auto 22px;max-width:400px">$info</p>
+<a style="display:inline-block;background:#373e24;color:#fff;text-decoration:none;padding:16px 22px;font:16px Arial,sans-serif" href="$url">Abrir invitación y reservar &#8599;</a></td></tr>
+<tr><td style="padding:21px 5%;border-top:1px solid #ded5c4;background:#f6f1e7">
+<p style="margin:0 0 10px;font:14px/1.5 Arial,sans-serif">También puedes usar este código en <a style="color:#373e24" href="https://reservas.perigallo.com/reservar">Reservas</a></p>
+<span style="font:16px monospace">$code</span></td></tr>
+HTML);
         return compact('subject','text','html');
+    }
+
+    private static function stationery(string $base, string $subject, string $rows): string
+    {
+        return <<<HTML
+<!doctype html><html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>$subject</title></head>
+<body style="margin:0;background:#ede9df;font:16px Arial,sans-serif;color:#2c3020">
+<table role="presentation" width="100%" cellspacing="0" cellpadding="0"><tr><td align="center" style="padding:24px 10px">
+<table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="max-width:560px;background:#fcfaf5;text-align:center;color:#2c3020">
+<tr><td style="background:#373e24;padding:24px 12px"><img width="154" src="$base/brand/perigallo-lockup-white.png" alt="Perigallo" style="color:#fff"></td></tr>
+$rows
+<tr><td style="padding:20px;background:#373e24;color:#f2dfb6;font:10px Arial,sans-serif;letter-spacing:3px">EL GUSTO DE CELEBRAR</td></tr>
+</table></td></tr></table></body></html>
+HTML;
     }
 
     public static function deliver(array $gift, string $code): array

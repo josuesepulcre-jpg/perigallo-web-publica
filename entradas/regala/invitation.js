@@ -1,4 +1,4 @@
-import { letter,enableDownload } from "./card.mjs?v=3";
+import { letter,enableDownload } from "./card.mjs?v=4";
 async function openInvitation(){
   const target=document.getElementById("invitation");
   const token=location.hash.slice(1);

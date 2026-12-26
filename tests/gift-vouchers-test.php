@@ -54,6 +54,10 @@ foreach (['text','html'] as $part) {
     check(str_contains($recipient[$part],$card['url']),true,'private invitation');
 }
 check(str_contains($recipient['html'],'<b>y</b>'),false,'no markup');
+check(str_contains($recipient['html'],'/entradas/regala/portada.jpg'),true,'email cover');
+check(str_contains($recipient['html'],$form['reference']),false,'receipt remains private');
+check(str_contains($recipient['html'],$purchase['email']),false,'buyer remains private');
+check(str_contains($recipient['html'],'Feliz aniversario!'),true,'plain dedication visible without images');
 foreach (['email'=>'guest@example.invalid','whatsapp'=>'600000000'] as $method=>$contact) {
     $direct=$t->startGift(['delivery'=>$method,'contact'=>$contact,'permission'=>true]+$purchase);
     callback($direct);

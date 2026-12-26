@@ -1,4 +1,4 @@
-import { cover, letter, enableDownload } from "./card.mjs?v=3";
+import { cover, letter, enableDownload } from "./card.mjs?v=4";
 const el = id => document.getElementById(id);
 const query = new URLSearchParams(location.search);
 const people = el("people");
@@ -11,10 +11,6 @@ const currentCard = () => ({
 });
 function display(card) {
   el("cover").replaceChildren(cover(card));
-  const person=document.createElement("span");
-  person.className="inscription";
-  person.textContent=card.recipient ? card.recipient : "Finca La Llaguna · Crevillent";
-  el("cover").append(person);
 }
 const dialog=document.querySelector("dialog");
 el("view").onclick=el("preview").onclick=()=>{
@@ -40,7 +36,8 @@ function update() {
   const count = Number(people.value);
   el("minus").disabled = count <= 1;
   el("plus").disabled = count >= 6;
-  el("total").textContent = count * 38 + " €";
+  el("selection").textContent="Menú degustación · "+count+(count===1?" persona":" personas");
+  el("payTotal").textContent=el("total").textContent = count * 38 + " €";
   el("manual").hidden = true;
   message("");
 }
@@ -54,8 +51,8 @@ const delivery=()=>form.elements.delivery.value;
 function chooseDelivery() {
   const mail=delivery()==="email", mobile=delivery()==="whatsapp";
   el("guide").textContent=mail ? "Al confirmar el pago, enviaremos la invitación y el PDF sin precio a esta dirección."
-    : mobile ? "Tras el pago, comprueba el estado del envío. Si falta enviarlo, abre WhatsApp desde la confirmación y pulsa Enviar."
-    : "Imprime la tarjeta para regalarla en un sobre o comparte el enlace cuando quieras. Incluye QR y código de reserva.";
+    : mobile ? "Al terminar la compra, abre WhatsApp y confirma el envío del mensaje con la invitación."
+    : "Recibirás una tarjeta sin precio, con QR y código de reserva. Puedes imprimirla o compartir el enlace cuando quieras.";
   el("toEmail").hidden=!mail;
   el("consent").hidden=el("toPhone").hidden=!mobile;
   for (const [id,active] of [["mailTo",mail],["phoneTo",mobile],["permission",mobile]]) {
@@ -66,6 +63,39 @@ function chooseDelivery() {
 el("delivery").onchange=chooseDelivery;
 chooseDelivery();
 window.addEventListener("pageshow",chooseDelivery);
+
+function showCheckout(active) {
+  el("personalize").hidden=active;
+  el("checkout").hidden=el("checkout").disabled=!active;
+  el("first").removeAttribute("aria-current");
+  el("second").removeAttribute("aria-current");
+  el(active?"second":"first").setAttribute("aria-current","step");
+  el("manual").hidden=true;
+  message("");
+  const heading=el(active?"checkout":"personalize").querySelector("h1");
+  heading.focus({preventScroll:true});
+  if(document.querySelector(".steps").getBoundingClientRect().top<0) {
+    document.querySelector(".steps").scrollIntoView({block:"start"});
+  }
+  if(!active) resizeNote();
+}
+el("next").onclick=el("second").onclick=()=>showCheckout(true);
+el("first").onclick=el("edit").onclick=()=>showCheckout(false);
+function toggleSuggestions() {
+  const opening=el("suggestions").hidden;
+  el("suggestions").hidden=!opening;
+  el("ideas").setAttribute("aria-expanded",String(opening));
+  el("ideas").querySelector("span").textContent=opening?"−":"+";
+}
+el("ideas").onclick=toggleSuggestions;
+for(const choice of el("suggestions").querySelectorAll("button")) {
+  choice.onclick=()=>{
+    el("message").value=choice.textContent;
+    resizeNote();
+    toggleSuggestions();
+    el("message").focus();
+  };
+}
 
 async function copy(url, success) {
   try {
@@ -89,9 +119,11 @@ async function api(path, options) {
 }
 form.onsubmit = async event => {
   event.preventDefault();
-  const button = form.querySelector(".cta");
+  if (el("checkout").hidden) return showCheckout(true);
+  const button = el("pay");
   if (button.disabled) return;
   button.disabled = true;
+  el("first").disabled=el("second").disabled=el("edit").disabled=true;
   message("Preparando el pago seguro…");
   try {
     const contact=delivery()==="whatsapp" ? el("phoneTo").value.replace(/[ ()-]/g,"") : delivery()==="email" ? el("mailTo").value.trim() : "";
@@ -113,6 +145,7 @@ form.onsubmit = async event => {
     redirect.submit();
   } catch (error) {
     button.disabled = false;
+    el("first").disabled=el("second").disabled=el("edit").disabled=false;
     message(error.message || "No se pudo iniciar el pago. Inténtalo más tarde.");
   }
 };
