@@ -1,0 +1,212 @@
+/* Fichas de venta. Las hojas del evento comparten estilos base, pero no este tema. */
+body.sales-page .sales-dialog {
+  --pg-cream:var(--ink);--pg-muted:var(--sub);--pg-gold:var(--pine);--pg-gold-l:var(--pine);
+  --pg-border:var(--rule);--pg-bg:#fff;--pad:24px;--danger:#a03529;
+  color-scheme:light;color:var(--ink);background:#f5f7f5;border:0;border-radius:20px;
+  padding:0;width:min(1020px,calc(100% - 36px));max-width:none;max-height:calc(100dvh - 40px);
+  font-size:14px;line-height:1.45;font-variant-numeric:tabular-nums;overflow-wrap:anywhere;
+  box-shadow:0 24px 80px #092b2738;overscroll-behavior:contain;
+}
+.sales-page .sales-dialog::backdrop {background:#0b242380;backdrop-filter:blur(4px)}
+.sales-page .sales-dialog [hidden] {display:none!important}
+.sales-page .sales-dialog svg {flex:none}
+.sales-page .sales-dialog [data-res-content] {padding:20px var(--pad) var(--pad)}
+.sales-page .sales-dialog p {font-size:13px;letter-spacing:normal;line-height:1.5;margin:0;color:var(--sub)}
+.sales-page .sales-dialog h2,.sales-page .sales-dialog h3 {margin:0;color:var(--ink);letter-spacing:-.03em;font-weight:600;line-height:1.2}
+.sales-page .sales-dialog h2 {font-size:24px}
+.sales-page .sales-dialog h3 {display:flex;align-items:center;gap:8px;font-size:16px}
+.sales-dialog h3 svg {color:var(--pine)}
+.sales-dialog .reservation-top {position:sticky;top:0;z-index:2;background:white}
+.sales-dialog .reservation-dialog-head {
+  position:static;gap:12px;flex-wrap:nowrap;align-items:center;padding:17px var(--pad);background:white;
+  margin:0;border-bottom:1px solid var(--rule)
+}
+.reservation-identity {display:flex;align-items:center;gap:13px;min-width:0}
+.reservation-identity>div {min-width:0}
+.reservation-identity>div>span {display:block;margin-top:3px;color:var(--sub);font-size:13px}
+.reservation-identity .sale-avatar {width:46px;height:46px;font-size:16px;background:var(--pine);color:white}
+.sales-dialog .reservation-head-actions {flex:none;flex-wrap:nowrap;align-items:center}
+.sales-dialog :is(.reservation-row-actions,.admin-cash-form-actions) {display:flex;align-items:center;flex-wrap:wrap;gap:9px;margin:0;padding:0}
+.sales-dialog .admin-cash-form-actions {justify-content:flex-end}
+body.sales-page .sales-dialog :is(.ticket-btn,.text-action) {
+  display:inline-flex;align-items:center;justify-content:center;gap:7px;padding:0 13px;
+  background:#fff;border:1px solid #d5ded8;border-radius:9px;min-height:40px;
+  color:var(--ink);font:550 13px/1.35 var(--body-font,Geist,Arial,sans-serif);letter-spacing:normal;
+  text-transform:none;text-decoration:none;text-align:center;white-space:normal;cursor:pointer
+}
+body.sales-page .sales-dialog .ticket-btn::after {display:none}
+body.sales-page .sales-dialog .text-action {background:transparent;border:0;padding:0;color:var(--pine);min-height:30px}
+body.sales-page .sales-dialog :is([data-res-refresh],[data-res-close]) {width:40px;padding:0}
+body.sales-page .sales-dialog .ticket-btn:hover,.sales-dialog .reservation-quantity button:hover {background:var(--sage);color:var(--pine);border-color:#95b9ac}
+body.sales-page .sales-dialog .ticket-btn.primary {background:var(--pine);color:white;border-color:var(--pine)}
+body.sales-page .sales-dialog .ticket-btn.primary:hover {background:#0b4539}
+body.sales-page .sales-dialog .text-action:hover {text-decoration:underline}
+body.sales-page .sales-dialog :is([data-menu-remove],[data-menu-drop],[data-res-operation="cancel"],[data-group-revoke],[data-res-cancel-link]) {color:var(--danger)}
+body.sales-page .sales-dialog button:disabled {opacity:.48;cursor:default}
+body.sales-page .sales-dialog :focus-visible {outline:3px solid #469a86;outline-offset:2px}
+.sales-dialog :is(button,input,textarea,select,summary,a) {scroll-margin-block:110px 125px}
+
+/* Saldo y movimientos */
+.sales-dialog .reservation-detail-meta {gap:8px 17px;font-size:13px;margin:0 0 16px}
+.reservation-detail-meta :is(a,span) {display:inline-flex;align-items:center;gap:6px;color:var(--ink);text-decoration:none}
+.reservation-detail-meta svg {color:var(--sub);width:16px}
+.reservation-detail-meta a:hover {text-decoration:underline}
+.sales-dialog .reservation-badge {border:0;border-radius:20px;background:#fff0d9;color:#8b4e09;font-weight:550;font-size:12px;padding:5px 10px}
+.sales-dialog .reservation-badge::before {content:"";width:6px;height:6px;border-radius:50%;background:currentColor}
+.sales-dialog .reservation-badge[data-state=paid] {background:#deefe6;color:var(--pine)}
+.sales-dialog .reservation-badge[data-state=cancelled] {background:#fae3de;color:var(--danger)}
+.sales-dialog .reservation-balance {border:none;margin:0 0 14px;gap:12px}
+.sales-dialog :is(.reservation-balance>div,.reservation-history,.reservation-menu-group,.reservation-fields,.reservation-operation) {
+  background:white;border:1px solid var(--rule);border-radius:14px;padding:17px 19px;box-shadow:var(--shadow);min-width:0
+}
+.sales-dialog .reservation-balance>div {position:relative;gap:4px}
+.sales-dialog .reservation-balance svg {position:absolute;right:16px;top:15px;box-sizing:content-box;padding:8px;border-radius:10px;background:#edf0f6;color:#556680}
+.sales-dialog .amount-paid svg {background:var(--sage);color:var(--pine)}
+.sales-dialog .amount-clock svg {background:#fff0db;color:#995813}
+.sales-dialog .reservation-balance strong {font-weight:600;font-size:26px;letter-spacing:-.04em}
+.sales-dialog .reservation-balance span {font-size:13px}
+.sales-dialog .reservation-tools {margin-block:0 4px}
+.sales-dialog .reservation-tools [data-res-operation=refunds] {margin-left:auto}
+.sales-dialog .reservation-overview {display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.sales-dialog .reservation-history,.sales-dialog .reservation-operation {margin:14px 0 0}
+.sales-dialog .reservation-history h3 {margin-bottom:10px}
+.sales-dialog .reservation-history p {white-space:pre-line}
+.reservation-item {display:flex;justify-content:space-between;gap:10px;font-weight:550}
+.reservation-item+.reservation-item {border-top:1px solid var(--rule);margin-top:9px;padding-top:9px}
+.reservation-item small {display:block;margin-top:3px;font-size:12px;font-weight:400;color:var(--sub)}
+.sales-dialog summary {color:var(--ink);font-size:14px;font-weight:550;cursor:pointer}
+.sales-dialog .reservation-history[open] p {margin-top:8px}
+.sales-dialog [data-res-operation=cancel] {margin-top:12px}
+.sales-dialog .reservation-links li:last-child {border:none;padding-bottom:0}
+.sales-dialog .reservation-links li>div {min-width:0}
+.sales-dialog .reservation-links .reservation-row-actions {flex:1;justify-content:flex-end;max-width:65%}
+.sales-dialog .reservation-table-wrap {border-radius:9px}
+.sales-dialog .reservation-table th {letter-spacing:normal;font-size:12px;background:#f5f7f5;color:var(--sub)}
+.sales-dialog .reservation-table :is(th,td) {padding:10px}
+.sales-dialog .reservation-table .reservation-number {font-weight:600}
+.sales-dialog .reservation-ledger .reservation-holded[data-holded-status] {color:var(--pine)}
+.sales-dialog .reservation-ledger .reservation-holded:is([data-holded-status=requires_review],[data-holded-status=unlinked]) {color:var(--danger)}
+.sales-page .sales-dialog .reservation-group {background:#e8f4ee;border:1px solid #cce4d9;margin:14px 0 0}
+.sales-dialog .reservation-group p {margin-bottom:12px}
+
+/* Edición y cobro */
+.sales-page .sales-dialog :is(.admin-cash-order-form,.reservation-fields) {
+  display:grid;grid-template-columns:repeat(2,minmax(0,1fr));align-content:start;gap:14px
+}
+.sales-page .sales-dialog .admin-form-span {grid-column:1/-1}
+.sales-page .sales-dialog [data-res-content]:has(>.reservation-form) {padding:0}
+.sales-page .sales-dialog .reservation-form {padding:20px var(--pad) 0;grid-template-columns:minmax(0,1.28fr) minmax(0,1fr);align-items:start;gap:20px}
+.sales-dialog .reservation-fields h3:not(:first-child) {border-top:1px solid var(--rule);padding-top:16px;margin-top:3px}
+.sales-page .sales-dialog label,.sales-page .sales-dialog .reservation-menu-subtotal span {
+  display:grid;gap:6px;min-width:0;align-content:start;color:#435651;font-size:12px;
+  letter-spacing:normal;text-transform:none;font-weight:500;line-height:1.4
+}
+body.sales-page .sales-dialog :is(input:not([type=checkbox]),textarea,select) {
+  box-sizing:border-box;min-width:0;max-width:100%;width:100%;min-height:41px;margin:0;
+  background:white;border:1px solid #cdd8d2;border-radius:8px;color:var(--ink);padding:0 10px;
+  font:400 14px/1.4 var(--body-font,Geist,Arial,sans-serif);letter-spacing:normal;text-transform:none
+}
+body.sales-page .sales-dialog .admin-cash-order-form textarea,body.sales-page .sales-dialog .ticket-field textarea {padding:9px 10px;resize:vertical;min-height:66px}
+body.sales-page .sales-dialog input[readonly] {background:#f5f7f5}
+.sales-dialog .reservation-confirm {font-size:13px;align-items:center}
+.sales-dialog .reservation-confirm input {flex:none;accent-color:var(--pine)}
+.sales-page .sales-dialog .reservation-operation {border-color:#a9cbbf;scroll-margin-top:100px}
+.sales-dialog .reservation-operation h3 {font-size:18px}
+.sales-dialog [data-res-payment-help] {border-left:3px solid #a9cbbf;padding-left:9px}
+.sales-page .sales-dialog .reservation-menu-section>p {margin:6px 0 15px}
+.sales-page .sales-dialog .reservation-menu-group {padding:14px 16px 10px}
+.sales-dialog .reservation-menu-group legend {float:left;width:100%;margin-bottom:10px;font-size:15px;color:var(--ink);padding:0;font-weight:600}
+.sales-dialog .reservation-menu-line {clear:both;grid-template-columns:minmax(135px,1fr) minmax(134px,1fr) minmax(85px,.75fr);gap:10px 15px;align-items:end}
+.sales-dialog .reservation-menu-subtotal strong {min-height:41px;font-size:17px;font-weight:600}
+.sales-dialog .reservation-quantity>div {grid-template-columns:38px minmax(0,1fr) 38px;gap:4px}
+.sales-dialog .reservation-quantity button {background:#eef5f1;color:var(--pine);font-size:20px;border-radius:8px}
+body.sales-page .sales-dialog .reservation-quantity input {padding:0}
+.sales-dialog .reservation-attendees {padding-top:9px}
+.sales-dialog .reservation-attendees summary {font-size:13px;color:var(--sub)}
+.sales-dialog .reservation-attendees summary span {font-size:12px;font-weight:400}
+.sales-dialog .reservation-attendee button {margin-bottom:5px}
+.sales-dialog .reservation-menu-group [data-menu-add] {margin:5px 0 0}
+.sales-dialog .reservation-edit-footer {
+  display:grid;grid-template-columns:1fr auto;align-items:center;gap:8px 18px;bottom:0;
+  margin:0 calc(-1 * var(--pad));padding:14px var(--pad);
+  background:white;box-shadow:0 -4px 16px #16302907
+}
+.sales-dialog .reservation-form-total {border:0;padding:0;gap:0 12px;grid-template-columns:auto 1fr;align-items:baseline}
+.sales-dialog .reservation-form-total :is(span,small) {font-size:13px;color:var(--sub)}
+.sales-dialog .reservation-form-total strong {text-align:left;color:var(--pine);font-size:22px;font-weight:600;letter-spacing:-.03em}
+.sales-dialog .reservation-form-total [data-res-pending] {color:#924f10;font-weight:600}
+.sales-dialog [data-res-edit-message] {grid-column:1/-1}
+.sales-page .sales-dialog :is(.admin-form-status:not(:empty),.reservation-processing,.is-error) {
+  padding:12px 14px;color:#76440c;background:#fff1d9;border:1px solid #f4dbad;border-radius:9px
+}
+.sales-page .sales-dialog :is(.admin-form-status[data-state=error]:not(:empty),.is-error) {color:var(--danger);background:#fff0eb;border-color:#efc6bc}
+.sales-page .sales-dialog .admin-form-status[data-state=success] {background:var(--sage);color:var(--pine);border-color:#cce4d9}
+.sales-page .sales-dialog [data-res-message]:not(:empty) {margin:0;border-radius:0;padding-inline:var(--pad);max-height:22dvh;overflow:auto}
+.sales-page .sales-dialog [data-res-content]>p,.sales-dialog .reservation-receipt-saved {margin-bottom:14px}
+body.sales-page .sales-dialog.reservation-cancel-dialog {width:min(500px,calc(100% - 28px));padding:var(--pad);background:white}
+body.sales-page .reservation-cancel-dialog .ticket-btn[type=submit] {background:var(--danger);color:white;border:none}
+.sales-dialog .reservation-schedule {display:grid;grid-template-columns:minmax(0,1fr) minmax(218px,1.65fr);gap:14px}
+@media (max-width:970px) {
+  body.sales-page .sales-dialog {--pad:18px}
+  .sales-page .sales-dialog .reservation-form {gap:14px}
+  .sales-dialog .reservation-menu-line {gap:10px}
+  .sales-dialog .reservation-schedule {grid-template-columns:minmax(0,1fr)}
+  .sales-dialog .reservation-fields label:has([name=phone],[name=email]) {grid-column:1/-1}
+}
+@media (max-width:850px) {
+  .sales-page .sales-dialog .reservation-form {grid-template-columns:minmax(0,1fr)}
+  .sales-dialog .reservation-schedule {grid-template-columns:minmax(0,1fr) minmax(218px,1.3fr)}
+  .sales-dialog .reservation-fields label:has([name=phone],[name=email]) {grid-column:auto}
+  .sales-dialog .reservation-tools [data-res-operation=refunds] {margin-left:0}
+  .sales-dialog .reservation-balance strong {font-size:22px}
+  .sales-dialog .reservation-balance svg {right:10px;top:10px;padding:5px}
+}
+@media (max-width:680px) {
+  body.sales-page .sales-dialog {--pad:14px;width:100%;max-height:100dvh;border-radius:14px}
+  .sales-page .sales-dialog [data-res-content],.sales-page .sales-dialog .reservation-form {padding-top:14px}
+  .sales-dialog .reservation-dialog-head {padding:12px var(--pad);gap:8px}
+  .sales-dialog .reservation-head-actions {gap:5px}
+  .sales-page .sales-dialog h2 {font-size:19px}
+  .reservation-identity .sale-avatar,.sales-dialog [data-res-edit-open] span {display:none}
+  .reservation-identity>div>span {font-size:12px}
+  body.sales-page .sales-dialog [data-res-edit-open] {width:40px;padding:0}
+  .sales-dialog .reservation-detail-meta {gap:8px 11px;margin-bottom:12px}
+  .sales-dialog .reservation-balance {gap:6px;margin-bottom:10px}
+  .sales-page .sales-dialog .reservation-balance>div {padding:11px 9px;border-radius:11px}
+  .sales-dialog .reservation-balance svg {display:none}
+  .sales-dialog .reservation-balance span {font-size:12px}
+  .sales-dialog .reservation-balance strong {font-size:clamp(15px,4.4vw,20px)}
+  .sales-dialog .reservation-overview {grid-template-columns:minmax(0,1fr);gap:0}
+  .sales-dialog .reservation-history,.sales-dialog .reservation-operation {padding:14px;margin-top:10px}
+  .sales-dialog .reservation-links .reservation-row-actions {max-width:none;justify-content:flex-start}
+  .sales-dialog .reservation-row-actions {gap:6px}
+  body.sales-page .sales-dialog .reservation-row-actions .ticket-btn {padding:8px;flex:1 1 144px;min-height:44px}
+  .sales-page .sales-dialog :is(.reservation-operation,.reservation-cancel-dialog form) {grid-template-columns:minmax(0,1fr)}
+  .sales-dialog .reservation-edit-footer {grid-template-columns:minmax(0,1fr);padding-block:10px}
+  .sales-dialog .reservation-form-total {grid-template-columns:1fr auto;align-items:center}
+  .sales-dialog .reservation-form-total strong {font-size:19px}
+  .sales-dialog .reservation-form-total :is(span,small) {font-size:12px}
+  body.sales-page .sales-dialog .admin-cash-form-actions .ticket-btn {flex:1;padding:8px 5px}
+  .sales-dialog .reservation-table :is(th,td) {padding:5px 0}
+  .sales-page .sales-dialog .reservation-fields {padding:14px;gap:12px}
+  body.sales-page .sales-dialog :is(input:not([type=checkbox]),textarea,select) {font-size:16px}
+  .sales-dialog .reservation-fields label:has([name=phone],[name=email]) {grid-column:1/-1}
+  .sales-dialog :is(button,input,textarea,select,summary,a) {scroll-margin-block:115px 168px}
+  .sales-page .sales-dialog .reservation-menu-group {padding:12px}
+  .sales-dialog .reservation-menu-line {grid-template-columns:1fr 1fr}
+  .sales-dialog .reservation-menu-subtotal {grid-column:1/-1;display:flex;align-items:center;justify-content:space-between}
+  .sales-dialog .reservation-menu-subtotal strong {min-height:0}
+  .sales-dialog .reservation-schedule {grid-template-columns:minmax(0,1fr)}
+  .sales-dialog .reservation-quantity>div {grid-template-columns:34px minmax(0,1fr) 34px}
+  .sales-dialog .reservation-attendees summary span {display:none}
+  .sales-dialog .reservation-tools [data-res-operation=refunds] {flex:1 1 112px}
+}
+@media (max-width:370px) {
+  body.sales-page .sales-dialog {--pad:10px}
+  .sales-dialog .reservation-balance {grid-template-columns:1fr}
+  .sales-page .sales-dialog .reservation-balance>div {display:flex;align-items:center;justify-content:space-between;padding:6px 12px}
+  .sales-page .sales-dialog .reservation-fields {grid-template-columns:minmax(0,1fr)}
+}
+@media (max-height:550px) {
+  .sales-dialog .reservation-top,.sales-dialog .reservation-edit-footer {position:static}
+}

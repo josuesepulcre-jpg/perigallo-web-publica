@@ -559,6 +559,10 @@
       next: "M9 5l7 7-7 7",
       phone: "M7 3H4a2 2 0 0 0-2 2q2 15 17 17a2 2 0 0 0 2-2v-4l-5-2-2 2a15 15 0 0 1-6-6l2-2z",
       copy: "M9 9h12v12H9zM15 5V3H3v12h2",
+      close: "M6 6l12 12M6 18L18 6",
+      edit: "M4 16L17 3l4 4L8 20l-5 1zM14 6l4 4",
+      link: "M10 14a5 5 0 0 0 7 0l3-3a5 5 0 0 0-7-7l-2 2m3 4a5 5 0 0 0-7 0l-3 3a5 5 0 0 0 7 7l2-2",
+      chat: "M21 12a9 9 0 0 1-13 8l-5 1 1-5a9 9 0 1 1 17-4M8 11h8m-8 4h5",
       card: "M3 5h18v14H3zM3 10h18M7 15h3"
     };
     return '<svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="' +
@@ -1026,7 +1030,7 @@
           render(search.value, true);
         }).catch(function (error) { if (sequence === salesLoadSequence) renderPageError(error.message); });
       }
-      if(window.PerigalloReservations)window.PerigalloReservations.init({root:root,session:sessionData,read:request,request:jsonRequest,chatUrl:nativeChatUrl,selectedEvent:function(){return selectedSalesEvent;},error:renderPageError,onChange:function(data){
+      if(window.PerigalloReservations)window.PerigalloReservations.init({root:root,icon:salesIcon,avatar:saleAvatar,session:sessionData,read:request,request:jsonRequest,chatUrl:nativeChatUrl,selectedEvent:function(){return selectedSalesEvent;},error:renderPageError,onChange:function(data){
         var eventId=Number(data.items?.[0]?.event_id);if(eventId&&eventId!==selectedSalesEvent){salesEvent.value=String(eventId);salesEvent.dispatchEvent(new Event('change'));return;}
         var index=state.orders.findIndex(function(o){return Number(o.id)===Number(data.order.id);});if(index>=0)state.orders[index]=Object.assign({},state.orders[index],data.order);else state.orders.unshift(data.order);render(search.value, true);
       }});
