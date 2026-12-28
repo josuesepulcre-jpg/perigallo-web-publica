@@ -142,6 +142,29 @@ test('las listas de ventas y calendario muestran la hora indicada en la reserva'
  }
 });
 
+test('cancelar desde la lista archiva la reserva incluso cuando se conservan pagos o invitaciones',()=>{
+ const ui=ctx.window.PerigalloReservations;
+ for (const [economic_status,total_cents,paid_cents] of [['pending',12000,0],['partial',12000,5000],['paid',12000,12000],['paid',0,0]]) {
+  const order={...(economic_status==='paid'?paid:pending),is_reservation:true,sales_channel:'reservation',occupancy_status:'confirmed',economic_status,total_cents,paid_cents};
+  const cancelled={...order,status:'cancelled',occupancy_status:'cancelled',reminder_link_ids:[4]};
+  for(const render of [s.renderOrdersRows,s.renderCalendarBookings,ui.table]){
+   assert.match(render([order]),/data-reservation-cancel="1">Cancelar reserva/);
+   assert.doesNotMatch(render([cancelled]),/data-reservation-(cancel|edit)|Recordatorio de WhatsApp listo/);
+  }
+  assert.equal(s.salesOrderMatches(order,'reservations'),true);
+  assert.equal(s.salesOrderMatches(order,'cancelled'),false);
+  for(const filter of ['open','reservations','active','pending','no-delivery','expired'])assert.equal(s.salesOrderMatches(cancelled,filter),false);
+  for(const filter of ['cancelled','all'])assert.equal(s.salesOrderMatches(cancelled,filter),true);
+  assert.equal(s.salesOrderMatches({...cancelled,is_test:1},'cancelled'),false);
+  const html=s.renderOrdersRows([cancelled]);
+  assert.match(html,/Cancelada/);
+  assert.match(html,/Ver reserva y pagos/);
+  assert.doesNotMatch(html,/Pendiente|Invitación|Caduca:/);
+ }
+ assert.doesNotMatch(ui.actions({...expired,occupancy_status:'expired'}),/data-reservation-cancel/);
+ assert.doesNotMatch(s.renderOrdersRows([paid]),/data-reservation-cancel/);
+});
+
 test('el desglose infantil y la edición directa están disponibles desde los listados',()=>{
  const ui=ctx.window.PerigalloReservations;
  const order={...pending,is_reservation:true,sales_channel:'reservation',child_quantity:1,occupancy_status:'confirmed'};

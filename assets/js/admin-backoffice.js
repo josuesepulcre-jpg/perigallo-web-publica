@@ -297,9 +297,11 @@
   }
 
   function salesOrderMatches(order, activeFilter) {
-    if (activeFilter === 'reservations') return !!order.is_reservation && Number(order.is_test)!==1;
     var displayStatus = isExpiredReservation(order) ? "expired" : isDoorPaymentPending(order) ? "door_pending" : (order.display_status || order.payment_status || order.status);
     if (activeFilter !== "tests" && Number(order.is_test) === 1) return false;
+    if (activeFilter === "reservations") return !!order.is_reservation && !isClosedOrder(order);
+    if (order.is_reservation && activeFilter === "cancelled") return isClosedOrder(order);
+    if (order.is_reservation && isClosedOrder(order) && ["email-failed","whatsapp-failed","partial-delivery","no-delivery"].includes(activeFilter)) return false;
     if(order.is_reservation && activeFilter==="refunded")return Number(order.refunded_cents)>0;
     if (activeFilter === "open") return isSoldOrder(order) || isPendingReservation(order);
     if (activeFilter === "expired") return isExpiredReservation(order);
@@ -507,11 +509,16 @@
         : '<small class="admin-order-delivery"><span><strong>Entrega:</strong> ' + deliveryStatusMarkup("Email", emailDeliveryStatus) + (order.email_delivery_error ? '<span class="admin-delivery-error"> · ' + escapeHtml(order.email_delivery_error) + '</span>' : '') + '</span><span>' + deliveryStatusMarkup("WhatsApp", whatsAppDeliveryStatus) + (order.whatsapp_recipient ? '<span class="admin-delivery-meta"> · ' + escapeHtml(order.whatsapp_recipient) + '</span>' : '') + (order.whatsapp_template_name ? '<span class="admin-delivery-meta"> · ' + escapeHtml(order.whatsapp_template_name) + '</span>' : '') + (order.whatsapp_delivery_error ? '<span class="admin-delivery-error"> · ' + escapeHtml(order.whatsapp_delivery_error) + '</span>' : '') + '</span></small>';
       var metadata = (order.is_reservation && window.PerigalloReservations ? window.PerigalloReservations.childMenus(order) : '') + reservationTimeMarkup(order) + '<small>' + escapeHtml(orderOrigin(order)) + ' · Creada: ' + escapeHtml(reservationDateText(order.created_at)) + ' · Madrid' + '</small>' +
         '<small>Contacto: ' + escapeHtml(order.phone || "Sin teléfono") + ' · ' + escapeHtml(order.email || "Sin correo") + '</small>' +
-        (order.reservation_expires_at && !isSoldOrder(order) ? '<small>' + (isExpiredReservation(order) ? 'Caducó: ' : 'Caduca: ') + escapeHtml(reservationDateText(order.reservation_expires_at)) + ' · hora de Madrid</small>' : '') +
+        (order.reservation_expires_at && !isSoldOrder(order) && !isClosedOrder(order) ? '<small>' + (isExpiredReservation(order) ? 'Caducó: ' : 'Caduca: ') + escapeHtml(reservationDateText(order.reservation_expires_at)) + ' · hora de Madrid</small>' : '') +
         (order.cash_payment_recorded_by ? '<small>Cobro registrado por: ' + escapeHtml(order.cash_payment_recorded_by) + '</small>' : '');
       if (isPendingReservation(order)) delivery = '<small>Reserva pendiente de pago · entradas todavía sin emitir</small>';
       if (isExpiredReservation(order)) delivery = '<small>Reserva caducada · enlace de pago no disponible</small>';
-      if(order.is_reservation)amount='<strong>'+formatMoney(order.total_cents)+'</strong><small>Pagado '+formatMoney(order.paid_cents)+' · Pendiente '+formatMoney(order.outstanding_cents)+'</small>';
+      if (order.is_reservation && isClosedOrder(order)) {
+        delivery = '<small>Reserva cancelada · plazas liberadas</small>';
+        amount = '<strong>' + formatMoney(order.total_cents) + '</strong><small>Cobrado neto ' + formatMoney(order.paid_cents) + '</small>';
+      } else if (order.is_reservation) {
+        amount = '<strong>' + formatMoney(order.total_cents) + '</strong><small>Pagado ' + formatMoney(order.paid_cents) + ' · Pendiente ' + formatMoney(order.outstanding_cents) + '</small>';
+      }
       return '<article class="admin-order-row"><div><strong>' + escapeHtml(order.name || "Comprador sin nombre") + '</strong><small>' + escapeHtml(order.event_title || "Evento por asignar") + ' · ' + escapeHtml(reference) + ' · ' + paymentMethod + cashStatus + allergySummary + (Number(order.is_test) ? ' · Prueba' : '') + '</small>' + metadata + paymentNote + holded + delivery + '</div><span>' + Number(order.ticket_quantity || 0) + (order.is_reservation?' plaza':' entrada') + (Number(order.ticket_quantity || 0) === 1 ? "" : "s") + '</span>' + (order.is_reservation && window.PerigalloReservations ? window.PerigalloReservations.pill(order) : '<span class="status-pill status-' + escapeHtml(displayStatus) + '">' + escapeHtml(statusLabel(displayStatus)) + '</span>') + '<span class="admin-order-amount">' + amount + '</span>' + (compact ? (manualTicketWhatsAppLink(order) ? '<div class="admin-order-actions">' + manualTicketWhatsAppLink(order) + '</div>' : "") : orderActions(order)) + '</article>';
     }).join("");
   }
