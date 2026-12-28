@@ -388,3 +388,18 @@ test('la búsqueda ignora tildes y separadores del teléfono y admite referencia
  }
  assert.equal(s.salesRows([row],'open','','600000002').length,0);
 });
+
+test('la ficha seleccionable solo ofrece registrar pagos con saldo activo y sin incidencias',()=>{
+ const row={...pending,is_reservation:true,sales_channel:'reservation',occupancy_status:'confirmed',
+  economic_status:'partial',paid_cents:5000,outstanding_cents:8000,name:'Ángela <Prueba>',phone:'+34 600 000 000'};
+ const html=s.renderOrdersRows([row],false);
+ assert.match(html,/data-sale-id="1" aria-expanded="false" aria-controls="sale-info-1"/);
+ assert.match(html,/data-reservation-pay="1"/);
+ assert.match(html,/max="13000" value="5000"/);
+ assert.match(html,/href="tel:\+34600000000"/);
+ assert.doesNotMatch(html,/<Prueba>/);
+ for(const change of [{review_cents:100},{credit_cents:500},{occupancy_status:'cancelled'},
+  {status:'expired',occupancy_status:'expired'},{economic_status:'paid',outstanding_cents:0}]){
+  assert.doesNotMatch(s.renderOrdersRows([{...row,...change}],false),/data-reservation-pay=/);
+ }
+});
