@@ -7,7 +7,7 @@
 <title>Reservas y ventas | Administración Perigallo</title>
 <link rel="stylesheet" href="/assets/css/ticketing.css?v=unif-0c01463180">
 <link rel="stylesheet" href="/assets/css/admin-orders.css?v=reservas-20261110">
-<link rel="stylesheet" href="/assets/css/admin-reservations.css?v=20261228-cancelar">
+<link rel="stylesheet" href="/assets/css/admin-reservations.css?v=20261228-hojas">
 <link rel="stylesheet" href="/assets/css/admin-cash-orders.css?v=unif-360a3ed417">
 <link rel="stylesheet" href="/assets/css/admin-delivery-status.css?v=20260820-v2">
 <link rel="stylesheet" href="/brand/fonts.css"><link rel="stylesheet" href="/brand/web-tokens.css"><link rel="stylesheet" href="/assets/css/unified-brand.css?v=unif-c57012efd3"><link rel="icon" href="/favicon.ico?v=20261109-blanco-barras" sizes="16x16 32x32 48x48">
@@ -23,7 +23,25 @@
     <header class="admin-page-heading admin-page-heading-compact"><div><span class="ticket-eyebrow">Gestión</span><h1>Reservas y <em>ventas</em></h1><p>Controla quién reserva, cuánto ha pagado y qué queda por cobrar en cada evento.</p></div><div class="admin-sales-actions"><a class="ticket-btn" href="/entradas/regala/" target="_blank" rel="noopener">Bono regalo · Enlace de pago ↗</a><button type="button" class="ticket-btn primary" data-new-reservation>+ Nueva reserva</button><button type="button" class="ticket-btn" data-open-manual-order>Generar entrada manual</button></div></header>
     <section class="admin-order-toolbar admin-discount-list-filters" aria-label="Seleccionar evento de ventas">
       <label>Evento<select data-admin-sales-event aria-label="Evento de ventas" disabled><option value="">Selecciona un evento</option></select></label><button type="button" class="ticket-btn" data-refresh-sales>Actualizar pedidos</button>
+      <button type="button" class="ticket-btn primary" data-open-sheets disabled aria-haspopup="dialog">Hojas de resumen</button>
     </section>
+    <dialog class="reservation-dialog event-sheets" aria-labelledby="sheets-title" data-event-sheets>
+      <div class="reservation-dialog-head">
+        <div><span class="ticket-eyebrow" data-sheets-event></span><h2 id="sheets-title">Hojas de resumen</h2></div>
+        <button type="button" class="ticket-btn" data-close-sheets>Cerrar</button>
+      </div>
+      <div class="sheets-tools">
+        <label>Organizar por<select data-sheets-mode><option value="group">Titular</option><option value="order">Reserva individual</option></select></label>
+        <div class="reservation-row-actions">
+          <button type="button" class="ticket-btn primary" data-sheet="summary">Resumen PDF</button>
+          <button type="button" class="ticket-btn" data-sheet="door">Puerta PDF</button>
+          <button type="button" class="ticket-btn" data-sheet="csv">Descargar CSV</button>
+        </div>
+      </div>
+      <p class="sheets-info" data-sheets-hint></p>
+      <p class="admin-form-status" data-sheets-status role="status"></p>
+      <div data-sheets-preview></div>
+    </dialog>
     <p class="admin-sales-event-context" data-sales-event-context></p>
     <section class="admin-sales-summary" data-admin-sales-summary aria-label="Resumen de ventas del evento"></section>
     <p class="admin-orders-status" data-admin-whatsapp-template-status aria-live="polite"></p>
@@ -68,7 +86,7 @@
       <div>
         <span class="ticket-eyebrow">Operativa de puerta</span>
         <h2 id="card-order-export-title">Listado de invitados</h2>
-        <p>Lista compacta para imprimir: una fila por compra, ordenada por comprador, con sus invitados, número de entradas, estado del pago e importe pendiente. Una casilla por entrada. Formato A4 horizontal.</p>
+        <p>Lista por titular con sus reservas, adultos, niños, notas, saldo pendiente y una casilla por persona. Para separar las compras, abre «Hojas de resumen» y elige «Reserva individual».</p>
       </div>
       <div class="admin-card-order-export-controls">
         <label>Evento<select data-door-list-event aria-label="Evento del listado de invitados"><option value="">Selecciona un evento</option></select></label>
@@ -136,7 +154,8 @@
   </main>
 </div>
 <script src="/assets/vendor/jspdf.umd.min.js?v=20260825-pdf-list-v1" defer></script>
-<script src="/assets/js/admin-reservations.js?v=20261228-cancelar" defer></script>
-<script src="/assets/js/admin-backoffice.js?v=20261228-cancelar" defer></script>
+<script src="/assets/js/admin-reservations.js?v=20261228-hojas" defer></script>
+<script src="/assets/js/admin-event-sheets.js?v=20261228-hojas" defer></script>
+<script src="/assets/js/admin-backoffice.js?v=20261228-hojas" defer></script>
 </body>
 </html>

@@ -2383,7 +2383,26 @@ final class Ticketing
              WHERE m.event_id = ? ORDER BY m.id DESC LIMIT 100'
         );
         $history->execute([$eventId]);
-        return ['metrics' => $metrics, 'attendees' => $tickets, 'history' => $history->fetchAll(), 'pending_reservations'=>$includeOrderNotes?array_values(array_filter($this->reservationEventOrders($eventId),fn($o)=>$this->reservationActive($o)&&(int)$o['outstanding_cents']>0)):[]];
+        $pending = $includeOrderNotes ? array_values(array_filter($this->reservationEventOrders($eventId),
+            fn($o) => $this->reservationActive($o) && (int)$o['outstanding_cents'] > 0)) : [];
+        // Named seats may exist before ticket issuance. Keep them out of access metrics.
+        $reservedNames = [];
+        if ($pending) {
+            $ids = array_column($pending, 'id');
+            $names = $this->pdo->prepare(
+                'SELECT a.order_id, a.attendee_name AS name
+                 FROM ticket_attendees a JOIN ticket_order_items i ON i.id = a.order_item_id
+                 LEFT JOIN tickets t ON t.id = a.ticket_id
+                 WHERE i.event_id = ? AND a.order_id IN (' . implode(',', array_fill(0, count($ids), '?')) . ')
+                 AND a.ticket_sequence <= i.quantity AND TRIM(a.attendee_name) <> ""
+                 AND (t.id IS NULL OR t.status = "blocked")
+                 ORDER BY i.id, a.ticket_sequence'
+            );
+            $names->execute([$eventId, ...$ids]);
+            $reservedNames = $names->fetchAll();
+        }
+        return ['metrics' => $metrics, 'attendees' => $tickets, 'history' => $history->fetchAll(),
+            'pending_reservations'=>$pending, 'reserved_names'=>$reservedNames];
     }
 
     /** Pedidos cobrados de un evento, listos para el PDF de cierre de caja. */

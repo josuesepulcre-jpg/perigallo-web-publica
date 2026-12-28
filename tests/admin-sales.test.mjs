@@ -1,4 +1,5 @@
 import {readFileSync} from 'node:fs';
+import {createRequire} from 'node:module';
 import vm from 'node:vm';
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
@@ -277,4 +278,70 @@ test('la acción de saldo solo prepara un enlace por el total pendiente y no sus
     .map(values=>({links:[{...link,...values}]}))]){
   assert.equal(ui.christmasBalance({...data,...change}),null);
  }
+});
+
+vm.runInContext(readFileSync(new URL('../assets/js/admin-event-sheets.js',import.meta.url),'utf8'),ctx);
+const sheets=ctx.window.PerigalloEventSheets;
+function sheetRows(orders,guests=[]){
+ const active=ctx.window.PerigalloReservations.committedOrdersForEvent(orders,s);
+ return sheets.prepare(active,guests,s.orderNotes);
+}
+test('las hojas cuadran con el resumen e incluyen ampliaciones y notas por referencia sin duplicar plazas',()=>{
+ const manual={...pending,id:2,sales_channel:'reservation',name:'Lucía Sol',is_reservation:true,occupancy_status:'confirmed',
+  ticket_quantity:4,child_quantity:1,invited_quantity:1,outstanding_cents:5500,redsys_order:'R2',cash_payment_notes:'Trona'};
+ const web={...paid,id:3,name:'  LUCIA   SOL ',phone:'0034 600000000',redsys_order:'R3'};
+ const free={...manual,id:4,name:'Nora',ticket_quantity:2,child_quantity:1,invited_quantity:2,total_cents:0,outstanding_cents:0,redsys_order:'R4'};
+ const rows=sheetRows([manual,web,web,free,{...manual,id:7,is_test:1},{...manual,id:8,occupancy_status:'cancelled'},
+  {...manual,id:9,occupancy_status:'expired'},{...web,id:10,status:'refunded'},expired],[
+  {order_id:3,name:'Álex',status:'issued',access_status:'inside'},{order_id:3,name:'Baja',status:'cancelled'},
+  {order_id:2,name:'Marta',status:'reserved'}]);
+ const report=sheets.makeReport(rows);
+ assert.equal(report.orders,3);
+ assert.equal(report.lines.length,2);
+ assert.deepEqual({...report.totals},{people:8,adults:6,children:2,invited:3,inside:1,due:5500});
+ const [first,second]=report.lines;
+ assert.deepEqual([...first.notes],['R2 · Trona','R3 · Mesa junto a la ventana']);
+ assert.equal(first.people,6);
+ assert.match(first.companions.join(' '),/Marta.*Álex/);
+ assert.equal(second.balance[0],'Invitación');
+ assert.equal(sheets.makeReport(rows,false).lines.length,3);
+ assert.doesNotMatch(sheets.csv(report),/600000000|season-op|request:|Baja/);
+});
+test('la agrupación distingue homónimos, admite correo y no une contactos vacíos o ambiguos',()=>{
+ const order=(id,phone='',email='',name='José Ruiz')=>({...paid,id,phone,email,name,redsys_order:'P'+id});
+ const group=orders=>sheets.makeReport(sheetRows(orders)).lines.length;
+ assert.equal(group([order(1),order(2)]),2);
+ assert.equal(group([order(1,'611222333'),order(2,'611222334')]),2);
+ assert.equal(group([order(1,'611222333'),order(2,'611222333','','Otra persona')]),2);
+ assert.equal(group([order(1,'','mesa@example.org'),order(2,'','MESA@EXAMPLE.ORG')]),1);
+ assert.equal(group([order(1,'611222333','a@b.es'),order(2,'','a@b.es'),order(3,'611222334','a@b.es')]),3);
+ const csv=sheets.csv(sheets.makeReport(sheetRows([{...order(4),cash_payment_notes:'=1+2; "prueba"'}])));
+ assert.match(csv,/"'=1\+2; ""prueba"""/);
+ assert.match(csv,/"TOTAL";"1";"2";"2";"0";"0"/);
+});
+
+test('los PDF conservan los grupos al pasar de página, con una casilla por persona en puerta',()=>{
+ const {jsPDF}=createRequire(import.meta.url)('../assets/vendor/jspdf.umd.min.js');
+ const orders=Array.from({length:50},(_,i)=>({...paid,id:i+1,name:i<5?'Alicia Grupo':'Familia '+i,
+  redsys_order:'REF-'+i,ticket_quantity:i===0?125:3,cash_payment_notes:i<5?'Mesa con trona. '.repeat(60)+'FIN-'+i:'Nota '+i}));
+ const report=sheets.makeReport(sheetRows(orders));
+ let pages,boxes,printed;
+ ctx.window.jspdf={jsPDF:function(options){
+  const doc=new jsPDF(options),rect=doc.rect.bind(doc),text=doc.text.bind(doc);
+  doc.rect=(x,y,w,h,...rest)=>{if(w===h)boxes++;return rect(x,y,w,h,...rest);};
+  doc.text=(s,x,y,options)=>{assert.ok(y<=203);printed.push(s);return text(s,x,y,options);};
+  doc.save=()=>{pages=doc.getNumberOfPages();};
+  return doc;
+ }};
+ try{
+  for(const kind of ['summary','door']){
+   boxes=0;printed=[];pages=0;
+   sheets.download(report,kind,'Evento de prueba','prueba');
+   assert.ok(pages>2);
+   assert.equal(boxes,kind==='door'?272:0);
+   assert.equal(printed.filter(line=>line==='NOMBRE').length,pages);
+   assert.ok(printed.includes('Nota 49'));
+   for(let i=0;i<5;i++)assert.ok(printed.some(line=>line.includes('FIN-'+i)));
+  }
+ }finally{delete ctx.window.jspdf;}
 });

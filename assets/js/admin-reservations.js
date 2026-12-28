@@ -38,10 +38,15 @@ function table(rows){if(!rows.length)return '<div class="admin-empty"><strong>No
 function summaryCard([label,value,note]){
  return '<article><span>'+label+'</span><strong>'+value+'</strong><small>'+note+'</small></article>';
 }
+function committedOrdersForEvent(orders,h){
+ return orders.filter(o=>!Number(o.is_test)&&(o.is_reservation
+  ?!['cancelled','expired'].includes(o.occupancy_status)
+  :h.isSoldOrder(o)||h.isPendingReservation(o)));
+}
 function summary(orders,h,event){
- var real=orders.filter(o=>!Number(o.is_test)),res=real.filter(o=>o.is_reservation),old=real.filter(o=>!o.is_reservation),active=res.filter(o=>!['cancelled','expired'].includes(o.occupancy_status)),legacyPaid=old.filter(o=>!h.isClosedOrder(o)&&(o.payment_status==='paid'||o.status==='paid'));
- var committed=old.filter(o=>h.isSoldOrder(o)||h.isPendingReservation(o)),sum=(a,k)=>a.reduce((n,o)=>n+Number(o[k]||0),0);
- var committedOrders=active.concat(committed);
+ var real=orders.filter(o=>!Number(o.is_test)),res=real.filter(o=>o.is_reservation),old=real.filter(o=>!o.is_reservation),legacyPaid=old.filter(o=>!h.isClosedOrder(o)&&(o.payment_status==='paid'||o.status==='paid'));
+ var committedOrders=committedOrdersForEvent(orders,h);
+ var active=committedOrders.filter(o=>o.is_reservation),committed=committedOrders.filter(o=>!o.is_reservation),sum=(a,k)=>a.reduce((n,o)=>n+Number(o[k]||0),0);
  var seats=sum(committedOrders,'ticket_quantity');
  var children=sum(committedOrders,'child_quantity');
  var adults=seats-children;
@@ -827,5 +832,5 @@ function init(options){
  entry?.addEventListener('click',async()=>{trigger=entry;entry.disabled=true;try{await loadMeta();editForm(null);}catch(e){options.error(e.message);}finally{entry.disabled=false;}});
  return {open};
 }
-window.PerigalloReservations={init,table,summary,actions,pill,childMenus,whatsAppMessage,whatsAppUrl,christmasBalance,receiptMessage,reminderMessage,reminderLabel,availableForLink,cancelAction};
+window.PerigalloReservations={init,table,summary,committedOrdersForEvent,actions,pill,childMenus,whatsAppMessage,whatsAppUrl,christmasBalance,receiptMessage,reminderMessage,reminderLabel,availableForLink,cancelAction};
 })();
