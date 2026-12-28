@@ -1,8 +1,10 @@
-/* Superficie clara de trabajo. Los diálogos conservan el tema de administración. */
+/* Superficie clara de trabajo. */
 body.sales-page .admin-app-shell {background:#f5f6f3}
-body.sales-page .admin-workspace {
+body.sales-page :is(.admin-workspace,.sales-dialog) {
   --ink:#172e29;--sub:#5e6d69;--pine:#135c4c;--rule:#dfe5e1;--sage:#e6f3ed;
   --shadow:0 2px 6px #19332c06,0 1px 2px #19332c05;
+}
+body.sales-page .admin-workspace {
   width:100%;max-width:1780px;padding:clamp(22px,2.4vw,44px);
   font-size:14px;font-variant-numeric:tabular-nums;
 }
