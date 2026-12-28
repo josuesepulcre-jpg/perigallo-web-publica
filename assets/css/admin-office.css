@@ -1,0 +1,429 @@
+/* Navegación compartida con Reservas y ventas */
+body.admin-backoffice-page .admin-app-shell {background:#f5f6f3}
+body.admin-backoffice-page .admin-sidebar {
+  background:#102f29;color:#f5fbf8;border:none;padding:24px 14px 14px;
+  scrollbar-color:#446259 transparent;scrollbar-width:thin;overscroll-behavior:contain
+}
+.admin-sidebar [hidden] {display:none!important}
+body.admin-backoffice-page .admin-sidebar .admin-brand {gap:8px;margin:0 12px}
+body.admin-backoffice-page .admin-sidebar .admin-brand img {width:160px}
+body.admin-backoffice-page .admin-sidebar .admin-brand span {color:#b4ccc3;letter-spacing:.1em;font-size:11px}
+body.admin-backoffice-page .admin-side-nav {margin:8px 0 18px;gap:2px;display:grid;align-content:start}
+body.admin-backoffice-page .admin-side-nav .admin-nav-label {color:#a7c5b9;margin:15px 12px 5px;font-size:10px;letter-spacing:.13em}
+body.admin-backoffice-page .admin-side-nav a {
+  display:flex;align-items:center;gap:11px;padding:8px 11px;min-height:38px;border:0;
+  border-radius:8px;color:#e3eee8;font-size:13px;font-weight:450;white-space:normal
+}
+.admin-side-nav svg,.admin-section-search svg {flex:none;color:#a6c8bc}
+body.admin-backoffice-page .admin-side-nav a:hover {background:#ffffff13;color:white}
+body.admin-backoffice-page .admin-side-nav a.is-active {background:#d7eee3;color:#123e34;font-weight:600}
+.admin-side-nav a.is-active svg {color:#17634f}
+body.admin-backoffice-page .admin-account {border-top:1px solid #ffffff29;margin-top:auto;padding:14px 10px 0;gap:3px;overflow-wrap:anywhere}
+body.admin-backoffice-page .admin-account :is(small,button) {color:#b9d1c9;font-size:12px;letter-spacing:normal;text-transform:none}
+body.admin-backoffice-page .admin-account button {padding:6px 0;margin-top:3px}
+body.admin-backoffice-page .admin-account button:hover {color:white;text-decoration:underline}
+.admin-sidebar .admin-section-search {
+  display:flex;align-items:center;gap:7px;margin-top:20px;min-height:39px;padding:0 10px;
+  background:#ffffff0b;border:1px solid #ffffff36;border-radius:9px;color:#d4e4dd
+}
+body.admin-backoffice-page .admin-section-search input {
+  width:100%;min-width:0;margin:0;padding:0;height:36px;font:inherit;font-size:13px;
+  background:transparent;color:white;border:0;outline:0;box-shadow:none
+}
+.admin-section-search input::placeholder {color:#c3d6cf}
+.admin-section-search kbd {font:500 11px var(--body-font);white-space:nowrap;color:#c3d6cf}
+.admin-section-search:focus-within,.admin-sidebar :is(a,button):focus-visible {outline:2px solid #97debf;outline-offset:2px}
+.admin-section-search:focus-within kbd,.admin-section-search:has(input:not(:placeholder-shown)) kbd {display:none}
+.admin-sidebar [data-nav-empty] {font-size:13px;padding:0 12px 18px}
+@media(min-width:761px) {
+  body.admin-backoffice-page .admin-sidebar {position:sticky;top:0;display:flex;flex-direction:column}
+  body.admin-backoffice-page .admin-sidebar>* {flex-shrink:0}
+}
+@media(min-width:761px) and (max-width:1100px) {
+  body.admin-backoffice-page .admin-sidebar {padding-inline:9px}
+  body.admin-backoffice-page .admin-side-nav a {gap:8px;padding-inline:8px;font-size:12px}
+  .admin-section-search kbd {display:none}
+}
+@media(max-width:760px) {
+  body.admin-backoffice-page .admin-sidebar {padding:calc(18px + env(safe-area-inset-top)) 14px calc(18px + env(safe-area-inset-bottom))}
+  body.admin-backoffice-page .admin-mobile-header {background:#102f29;color:white;min-height:58px}
+  body.admin-backoffice-page .admin-mobile-header :is(span,strong) {color:#e1f3eb}
+  body.admin-backoffice-page :is(.admin-mobile-menu,.admin-drawer-close) {background:#ffffff10;border:1px solid #ffffff42;color:white;border-radius:9px}
+  body.admin-backoffice-page .admin-side-nav a {min-height:44px;font-size:14px}
+  body.admin-backoffice-page .admin-section-search input {font-size:16px}
+  .admin-section-search kbd {display:none}
+}
+
+/* Zona de trabajo. Los estilos de venta y de la vista pública se mantienen independientes. */
+body.ticketing-page.office-ui {
+  --pg-cream:#172e29;--pg-muted:#5e6d69;--pg-bg:#f5f6f3;--pg-bg2:#fff;--pg-bg3:#fff;
+  --pg-gold:#135c4c;--pg-gold-l:#135c4c;--pg-border:#dfe5e1;--pg-field:white;--pg-surface:white;--pg-focus:#469a86;
+  --paper:#fff;--mint:#e6f3ed;--error:#a3372a;--shadow:0 2px 6px #19332c06,0 1px 2px #19332c05;
+  background:var(--pg-bg);color:var(--pg-cream);color-scheme:light;font-size:14px;font-variant-numeric:tabular-nums
+}
+body.office-ui .admin-workspace {max-width:1780px;width:100%;padding:clamp(22px,2.4vw,44px);overflow-wrap:anywhere}
+.office-ui :where(main,.editor-header,.admin-login-card) [hidden] {display:none!important}
+body.office-ui :where(main,.editor-header) :focus-visible {outline:3px solid var(--pg-focus);outline-offset:2px}
+body.office-ui main :is(button,input,select,textarea,a,summary) {scroll-margin-block:85px 60px}
+body.office-ui .admin-page-heading {display:flex;align-items:center;justify-content:space-between;margin:0 0 22px;gap:14px;padding:0;border:none}
+body.office-ui :is(.admin-page-heading,.editor-section-head,.ticket-hero-inner) h1 {
+  margin:0;color:var(--pg-cream);font-size:clamp(28px,2.25vw,40px);font-weight:550;letter-spacing:-.045em;line-height:1.16
+}
+body.office-ui :is(h1,h2) em {color:inherit;font-style:normal}
+body.office-ui :is(.admin-page-heading,.editor-section-head) p {margin:7px 0 0;line-height:1.55;font-size:14px;color:var(--pg-muted)}
+.office-date::first-letter {text-transform:uppercase}
+body.office-ui .ticket-eyebrow {color:var(--pg-gold);font-size:11px;letter-spacing:.08em;font-weight:600}
+body.office-ui .admin-page-heading .ticket-eyebrow {display:none}
+body.office-ui main h2 {margin:0;color:var(--pg-cream);font-size:22px;line-height:1.25;letter-spacing:-.035em;font-weight:550}
+body.office-ui main h3 {color:var(--pg-cream);font-size:17px;line-height:1.3;letter-spacing:-.02em;font-weight:550}
+body.office-ui :is(.admin-inline-actions,.admin-create-actions) {display:flex;gap:9px;align-items:center;flex-wrap:wrap}
+body.office-ui :is(.ticket-btn,.text-action,.contact-action,.admin-filter-group button,.contacts-tabs button,.analytics-controls button,.analytics-metric-tabs button,.calendar-surface button) {
+  min-height:40px;padding:8px 13px;border:1px solid #d5ded8;border-radius:9px;
+  background:white;color:var(--pg-cream);font:550 13px/1.35 var(--body-font);letter-spacing:normal;
+  text-transform:none;white-space:normal;text-align:center;cursor:pointer;text-decoration:none;box-shadow:var(--shadow)
+}
+body.office-ui .ticket-btn {display:inline-flex;align-items:center;justify-content:center;gap:8px}
+body.office-ui .ticket-btn::after {display:none}
+body.office-ui :is(.ticket-btn,.contact-action,.calendar-surface button):hover {color:var(--pg-gold);background:var(--mint);border-color:#9cbeae}
+body.office-ui .ticket-btn.primary {background:var(--pg-gold);color:white;border-color:var(--pg-gold)}
+body.office-ui .ticket-btn.primary:hover {background:#0b4539;color:white}
+body.office-ui .text-action {min-height:32px;display:inline-flex;align-items:center;padding:2px 0;border:0;background:transparent;color:var(--pg-gold);box-shadow:none}
+body.office-ui .text-action:hover {text-decoration:underline;color:#0b4539}
+body.office-ui :is(.text-action.danger,.editor-danger,.contact-action,.ticket-status.is-error,.admin-form-status.is-error) {color:var(--error)}
+body.office-ui .ticket-status.is-success {color:var(--pg-gold)}
+body.office-ui button:disabled {opacity:.55;cursor:default}
+body.office-ui :is(.admin-filter-group,.contacts-tabs,.analytics-range-tabs,.analytics-metric-tabs) {display:flex;align-items:center;flex-wrap:wrap;gap:6px}
+body.office-ui :is(.admin-filter-group,.contacts-tabs,.analytics-range-tabs,.analytics-metric-tabs) button {min-height:36px;padding:7px 11px;font-size:12px}
+body.office-ui :is(.admin-filter-group,.contacts-tabs,.analytics-range-tabs,.analytics-metric-tabs) button:is(.is-active,:hover) {background:var(--mint);border-color:#a6cabb;color:#125541}
+body.office-ui main :is(label,.ticket-field label,.admin-search span,.admin-discount-benefit,.admin-form-grid label,.admin-user-form label,.admin-user-row label) {
+  color:#3e5750;font-size:13px;letter-spacing:normal;text-transform:none;font-weight:500;min-width:0;line-height:1.45
+}
+body.office-ui main :is(input:not([type=checkbox],[type=radio],[type=range],[type=color]),select,textarea) {
+  min-width:0;width:100%;max-width:100%;min-height:42px;padding:9px 11px;box-sizing:border-box;
+  background-color:white;color:var(--pg-cream);border:1px solid #ced9d3;border-radius:8px;
+  font:400 14px/1.4 var(--body-font);letter-spacing:normal;color-scheme:light
+}
+body.office-ui main :is(input,textarea)::placeholder {color:#647570;opacity:1}
+body.office-ui main select option {color:var(--pg-cream);background:white}
+body.office-ui main :is(input,select,textarea):focus {outline:2px solid var(--pg-focus);outline-offset:1px}
+body.office-ui main input:read-only:not([type=checkbox],[type=radio]) {background-color:#f5f7f5}
+body.office-ui main :is(input[type=checkbox],input[type=radio]) {accent-color:var(--pg-gold)}
+body.office-ui main :is(.admin-stat-grid article,.admin-featured-event,.admin-empty,.admin-order-row,.admin-user-create,.admin-user-row,.admin-billing-health,.admin-billing-row,.contact-row,.contact-detail,.analytics-panel,.analytics-kpi,.admin-discount-form,.admin-discount-list-panel,.admin-discount-history,.calendar-surface,.calendar-stats article,.calendar-detail-events article,.archive-admin-editor,.archive-admin-chapter,.editor-section .ticket-form-grid,.ticket-panel) {
+  border-radius:14px;background:white;border:1px solid var(--pg-border);box-shadow:var(--shadow);min-width:0
+}
+body.office-ui main .admin-empty {padding:28px;gap:10px}
+body.office-ui main .admin-empty strong {font-size:18px;font-weight:550;letter-spacing:-.02em}
+body.office-ui main .admin-empty :is(span,p) {font-size:14px;color:var(--pg-muted)}
+body.office-ui main .status-pill {display:inline-flex;align-items:center;width:fit-content;padding:6px 10px;min-height:0;font:550 12px/1.25 var(--body-font);letter-spacing:0;text-transform:none;border-radius:20px;background:#edf0f4;color:#41536b;border:0}
+body.office-ui main :is(.status-published,.status-paid,.status-closed,.status-synced,.status-confirmed,.is-granted) {color:#155943;background:var(--mint)}
+body.office-ui main :is(.status-pending,.status-scheduled,.status-new,.status-door) {color:#864c09;background:#fff0db}
+body.office-ui main :is(.status-cancelled,.status-failed,.status-rejected,.is-revoked) {color:#923329;background:#fde9e3}
+
+/* Panel y eventos */
+body.office-ui :is(.admin-stat-grid,.calendar-stats) {display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin:0 0 20px}
+body.office-ui main :is(.admin-stat-grid article,.calendar-stats article,.analytics-kpi) {
+  position:relative;display:grid;gap:6px;min-height:0;align-content:start;padding:17px 18px
+}
+body.office-ui main :is(.admin-stat-grid,.calendar-stats,.analytics-kpi) span {font:500 13px/1.4 var(--body-font);text-transform:none;color:var(--pg-muted);letter-spacing:normal}
+body.office-ui main :is(.admin-stat-grid,.calendar-stats,.analytics-kpi) strong {font-size:clamp(22px,1.9vw,31px);letter-spacing:-.04em;color:var(--pg-cream);font-weight:600;line-height:1.25;margin:0}
+body.office-ui main :is(.admin-stat-grid,.calendar-stats) small {font-size:12px;line-height:1.35;color:var(--pg-muted)}
+.admin-stat-grid svg {position:absolute;top:13px;right:13px;box-sizing:content-box;padding:7px;color:var(--pg-gold);background:var(--mint);border-radius:10px}
+.admin-stat-grid article:first-child svg {background:#edf0f6;color:#556680}
+.admin-stat-grid article:nth-child(2) svg {background:#fff0db;color:#995813}
+.office-alert {display:flex;justify-content:space-between;align-items:center;background:#fff1dd;color:#7e4c15;padding:12px 16px;border-radius:10px;margin-bottom:18px;text-decoration:none}
+body.office-ui .admin-dashboard-section {margin:24px 0 0}
+body.office-ui .admin-section-label {margin:0 0 12px;gap:8px;align-items:center}
+body.office-ui .admin-section-label>.ticket-eyebrow {color:var(--pg-cream);font-size:20px;letter-spacing:-.025em;text-transform:none}
+body.office-ui .admin-featured-event {display:grid;grid-template-columns:minmax(180px,26%) minmax(0,1fr);overflow:hidden}
+body.office-ui .admin-featured-image {min-height:0;height:100%;aspect-ratio:auto;background-size:cover;background-position:center}
+body.office-ui .admin-featured-copy {padding:20px 24px;min-width:0}
+body.office-ui .admin-featured-copy h2 {font-size:clamp(21px,1.85vw,30px);margin:10px 0 5px}
+body.office-ui .admin-featured-copy p {font-size:14px;color:var(--pg-muted);margin:0}
+body.office-ui .admin-progress {margin:18px 0;gap:7px;font-size:13px}
+body.office-ui .admin-progress span {font-size:13px;color:var(--pg-muted)}
+body.office-ui .admin-progress i {height:7px;border-radius:6px;background:#e6ede8;overflow:hidden}
+body.office-ui .admin-progress i b {background:#278369}
+body.office-ui .admin-event-lifecycle-actions {border-color:var(--pg-border);margin-top:12px;padding-top:8px}
+body.office-ui .admin-event-protected {font-size:12px;color:var(--pg-muted)}
+body.office-ui .admin-order-row {padding:14px 18px;gap:14px}
+body.office-ui .admin-order-row strong {font-weight:550;font-size:14px}
+body.office-ui .admin-order-row small {font-size:12px;color:var(--pg-muted);line-height:1.45}
+body.office-ui .admin-recent-orders {display:grid;gap:6px}
+body.office-ui .admin-order-row summary {font-size:12px;cursor:pointer;color:var(--pg-gold)}
+body.office-ui .admin-order-row .is-error {color:var(--error)}
+body.office-ui .admin-event-views {gap:22px}
+body.office-ui .admin-event-views a {padding:9px 0;min-height:40px;font-size:14px}
+body.office-ui .admin-event-views a[aria-current] {color:var(--pg-gold)}
+body.office-ui .admin-event-view-description {margin:12px 0}
+body.office-ui .admin-list-controls {margin:0 0 16px}
+.admin-sidebar .admin-account span {color:#f5fbf8}
+body.office-ui .admin-featured-copy {gap:4px}
+body.office-ui .admin-event-protected {text-transform:none;letter-spacing:normal}
+body.office-ui .admin-order-amount {display:grid;gap:4px;text-align:right}
+body.office-ui .admin-order-row .admin-order-amount strong {font-size:16px}
+body.office-ui .admin-order-row .admin-order-amount small {font-size:11px}
+body.office-ui .admin-user-create {padding:20px;gap:14px;margin-bottom:20px}
+body.office-ui .admin-owner-notice {border-radius:8px;background:var(--mint);margin-bottom:16px}
+body.office-ui .admin-user-form,.office-ui .admin-user-row {grid-template-columns:repeat(3,minmax(0,1fr)) auto}
+body.office-ui main :is(.admin-user-active,.admin-cash-send-option) span {font-size:13px;letter-spacing:0;text-transform:none}
+body.office-ui .admin-form-status:empty,body.office-ui .ticket-status:empty {display:none}
+
+/* Solicitudes, contactos y facturación */
+body.office-ui main details.office-settings {display:block;padding:15px 20px}
+.office-settings summary {color:var(--pg-gold);cursor:pointer;font-weight:550}
+body.office-ui [data-lead-settings] {margin-top:18px;grid-template-columns:repeat(3,minmax(0,1fr))}
+.office-wide {grid-column:span 2}
+body.office-ui [data-admin-lead-form-page] .admin-order-toolbar {
+  display:grid;grid-template-columns:repeat(3,minmax(0,1fr)) minmax(0,1.3fr);gap:14px;align-items:end
+}
+.office-ui [data-lead-status-tabs] {grid-column:1/-1}
+body.office-ui .admin-order-toolbar .admin-search {width:100%;min-width:0}
+body.office-ui :is([data-lead-detail],[data-contact-detail]) {scroll-margin-top:80px}
+body.office-ui .lead-card {
+  display:grid;grid-template-columns:repeat(auto-fit,minmax(min(185px,100%),1fr));gap:16px;
+  padding:18px;border:1px solid var(--pg-border);border-radius:14px;background:white;box-shadow:var(--shadow)
+}
+.office-ui .lead-card p {margin:0;color:var(--pg-muted);line-height:1.55}
+.office-ui .lead-card strong {color:var(--pg-cream)}
+.office-ui .lead-card .admin-search {width:100%;min-width:0}
+.lead-answers {grid-column:1/-1;max-height:48dvh;overflow:auto}
+.lead-answers dl,.lead-answers dd {margin:0}
+.lead-answers dt {font-weight:550;color:var(--pg-gold)}
+.lead-answers dt::first-letter {text-transform:uppercase}
+.lead-answers dl>div {display:grid;grid-template-columns:minmax(0,24%) 1fr;gap:14px;border-top:1px solid var(--pg-border);padding:10px 0}
+.lead-answers dd {white-space:pre-line}
+.lead-answers dd dl>div:first-child {padding-top:0;border-top:none}
+@media(max-width:850px) {
+  .lead-answers dl>div {grid-template-columns:minmax(0,1fr);gap:4px}
+  .lead-answers dd dl {padding-left:12px}
+}
+body.office-ui [data-lead-requests] {margin-top:12px;display:grid;gap:7px;border:0}
+body.office-ui .contacts-list {display:grid;gap:6px;border:0}
+body.office-ui .contact-row {padding:16px;font-size:14px;overflow-wrap:anywhere}
+body.office-ui .contact-row:hover {border-color:#9cbeae;background:#fafffc}
+body.office-ui .contact-row small {font-size:12px}
+body.office-ui .contact-consent {padding:5px 9px;width:fit-content;border-radius:8px;font-size:12px;letter-spacing:0}
+body.office-ui .contact-detail {margin:14px 0;padding:20px}
+.office-ui [data-contact-close] {float:right}
+body.office-ui .contact-detail :is(p,li) {color:var(--pg-muted);font-size:14px}
+body.office-ui .admin-billing-health {margin:0 0 16px;overflow:hidden}
+body.office-ui .admin-billing-health article {padding:18px}
+body.office-ui .admin-billing-health strong {font-size:21px;font-weight:550}
+body.office-ui .admin-billing-row {padding:16px;gap:12px}
+body.office-ui .admin-billing-row small {font-size:12px}
+body.office-ui .admin-billing-status {border-radius:9px;color:var(--pg-muted);background:#eff1ef;border:0;font-size:12px;text-transform:none;letter-spacing:normal}
+body.office-ui .admin-billing-status.is-synced {background:var(--mint);color:var(--pg-gold)}
+body.office-ui .admin-billing-status:is(.is-review,.is-pending) {background:#fff0db;color:#854c10}
+
+/* Descuentos */
+body.office-ui .admin-discount-layout {gap:18px;grid-template-columns:minmax(0,1fr) minmax(0,1.3fr)}
+body.office-ui :is(.admin-discount-form,.admin-discount-list-panel) {min-width:0;padding:20px;gap:16px}
+body.office-ui .admin-discount-essential {grid-template-columns:minmax(0,1fr);background:#f5f8f6;padding:14px;gap:14px;border:1px solid var(--pg-border);border-radius:10px}
+body.office-ui main .admin-discount-benefit-controls {grid-template-columns:minmax(0,1.3fr) minmax(0,1fr)}
+body.office-ui main .admin-input-with-unit input {padding-right:34px}
+body.office-ui .admin-discount-form :is(.admin-discount-advanced,.admin-discount-availability,.admin-discount-rule-section) {background:#f6f8f6;border-radius:10px;border-color:var(--pg-border)}
+body.office-ui .admin-discount-list-panel .admin-order-toolbar {display:grid;grid-template-columns:minmax(0,1fr);gap:12px;margin:0}
+body.office-ui .admin-discount-list-panel .admin-discount-list-filters {grid-template-columns:repeat(auto-fit,minmax(min(140px,100%),1fr))}
+body.office-ui .admin-discount-list-filters label {min-width:0}
+body.office-ui .admin-discount-row {grid-template-columns:repeat(3,minmax(0,1fr));border-radius:10px;padding:14px;gap:12px}
+body.office-ui .admin-discount-actions {grid-column:1/-1;justify-content:start}
+body.office-ui .admin-discount-row .admin-discount-warning {color:var(--error)!important}
+body.office-ui .admin-discount-row .text-action {min-width:fit-content}
+body.office-ui .admin-discount-row :is(small,span) {font-size:12px}
+
+/* Agenda */
+body.office-ui .calendar-stats {margin-bottom:16px}
+body.office-ui .calendar-suite-summary {margin:0 0 14px;padding:12px 16px;border:1px solid #d5e5dc;border-radius:11px;background:var(--mint);color:var(--pg-cream)}
+.office-ui .calendar-suite-summary strong,.office-ui .calendar-note a {color:var(--pg-gold)}
+.office-ui :is(.calendar-suite-summary small,.calendar-note,.calendar-legend,.calendar-weekdays span,.calendar-detail-numbers>span,.calendar-detail-numbers small,.calendar-detail-events p) {color:var(--pg-muted);font-size:12px}
+.office-ui .calendar-detail-numbers strong {color:var(--pg-cream)}
+.office-ui .calendar-surface {overflow:hidden}
+.office-ui .calendar-weekdays,.office-ui .calendar-day,.office-ui .calendar-grid {border-color:var(--pg-border)}
+.office-ui .calendar-weekdays,.office-ui .calendar-day.is-outside {background:#f5f7f5}
+.office-ui .calendar-day.is-selected {background:#f1faf5;box-shadow:inset 0 0 0 2px #69a993}
+body.office-ui .calendar-day button.calendar-day-number {color:var(--pg-cream);background:transparent;min-height:30px;border:0;border-radius:50%;box-shadow:none;padding:2px}
+body.office-ui .calendar-day.is-outside .calendar-day-number {color:#697974}
+body.office-ui .calendar-day.is-today .calendar-day-number {color:white;background:var(--pg-gold)}
+body.office-ui .calendar-day .calendar-day-number:hover {box-shadow:0 0 0 2px #64a994}
+body.office-ui main .calendar-month-picker input {width:190px}
+body.office-ui main .calendar-subtoolbar input {width:min(280px,100%)}
+.office-ui .calendar-day .calendar-event {color:#114c3d;background:#e4f3eb;border-color:#bcdfcc;border-left-color:#248363}
+.office-ui .calendar-day .calendar-event.is-suite_pending,.office-ui .calendar-empty-month {background:#fff4df;color:#714415;border-color:#dfba80}
+.office-ui .calendar-day .calendar-event:is(.is-cancelled,.is-archived,.is-draft) {background:#f1f3f5;border-color:#cdd4db;color:#53616a}
+.office-ui .calendar-day .calendar-event.is-cancelled {border-left-color:var(--error)}
+.office-ui .calendar-event:hover {box-shadow:0 0 0 1px currentColor}
+.office-ui .calendar-event :is(span,small,strong),.office-ui .calendar-empty-month strong {color:inherit}
+.office-ui .calendar-day .calendar-mobile-count {color:var(--pg-gold)}
+.office-ui .calendar-progress {background:#cddfd6}
+.office-ui .calendar-legend i,.office-ui .calendar-progress i {background:#278369}
+.office-ui .calendar-legend span:nth-child(2) i,.office-ui .calendar-progress b {background:#d39231}
+
+/* Analítica y archivo de experiencias */
+body.office-ui .analytics-live {display:flex;align-items:center;gap:10px;justify-content:center;flex-wrap:wrap;background:var(--mint);color:var(--pg-gold);border:0;border-radius:12px;padding:12px 18px}
+body.office-ui .analytics-live :is(strong,span,small) {color:var(--pg-gold);letter-spacing:0;text-transform:none;font-size:13px}
+body.office-ui .analytics-live strong {font-size:23px}
+body.office-ui .analytics-controls {gap:12px;flex-wrap:wrap}
+body.office-ui .analytics-panel-heading {flex-wrap:wrap;gap:12px}
+body.office-ui .analytics-bar-wrap i,body.office-ui .analytics-funnel-step b {background:#32816d;border-radius:5px 5px 0 0}
+body.office-ui .analytics-change {font-size:12px;color:var(--pg-muted)}
+body.office-ui .analytics-change.is-positive {color:var(--pg-gold)}
+body.office-ui .analytics-change.is-negative {color:var(--error)}
+body.office-ui .archive-admin-layout {gap:20px}
+body.office-ui .archive-admin-chapter {color:var(--pg-cream)}
+body.office-ui .archive-admin-chapter:is(.is-selected,:hover) {background:var(--mint);border-color:#92bdaa}
+body.office-ui .archive-admin :is(.archive-admin-help,.archive-admin-editor-heading p,.archive-admin-chapter small,.archive-admin-top-actions span,[data-archive-status]) {color:var(--pg-muted)}
+body.office-ui .archive-admin :is(.archive-admin-chapter span,.archive-admin-small-actions button,.archive-admin-top-actions a,.archive-admin-seo summary,.archive-admin-video-label) {color:var(--pg-gold)}
+body.office-ui .archive-admin [data-archive-status]:empty {display:none}
+body.office-ui .archive-admin [data-archive-status].is-error {color:var(--error)}
+body.office-ui .archive-admin :is(.archive-admin-block,.archive-admin-media,.archive-admin-cover,.archive-admin-seo) {border-color:var(--pg-border);background:#f5f7f5;border-radius:10px}
+body.office-ui .archive-admin-editor {padding:20px}
+
+/* Acceso, identificación y edición de eventos */
+body.office-ui .admin-login-layout {background:var(--pg-bg)}
+body.office-ui .admin-login-intro {background:linear-gradient(0deg,#0b2b26e6,#0b2b2666),url('/media/archivo/finca.webp') center/cover,#102f29}
+body.office-ui .admin-login-intro :is(h1,h1 em,p,.ticket-eyebrow,.admin-brand span) {color:white}
+body.office-ui .admin-login-card {background:white;border:1px solid var(--pg-border);border-radius:18px;padding:clamp(22px,3vw,48px);justify-self:center;width:min(88%,475px);box-shadow:var(--shadow)}
+body.office-ui .admin-login-card h2 {font-size:32px}
+body.office-ui .admin-login-card .ticket-field {margin-top:0}
+body.office-ui .admin-login-card .ticket-btn {margin-top:8px}
+body.office-ui main .admin-login-card .admin-password-field input {padding-right:100px}
+body.office-ui .editor-content {padding:clamp(22px,3vw,40px)}
+body.office-ui .editor-sidebar {gap:4px}
+body.office-ui .editor-tab,body.office-ui .editor-back {font:500 13px/1.35 var(--body-font);letter-spacing:normal;text-transform:none;color:var(--pg-muted);border:0;border-radius:8px}
+body.office-ui .editor-tab:is(.is-active,:hover) {color:var(--pg-gold);background:var(--mint)}
+body.office-ui .editor-tab.editor-danger {color:var(--error)}
+body.office-ui .editor-section-head {margin-bottom:18px}
+body.office-ui .editor-section .ticket-form-grid {padding:20px}
+body.office-ui .editor-required-note>span,body.office-ui .admin-ticket-card .danger,
+body.office-ui .editor-form .ticket-field:has(> :required)>label::after,
+body.office-ui .ticket-drawer-panel .ticket-field:has(input:required)>label::after,
+body.office-ui .publication-url-control:has(input:required)>label::after {color:var(--error)}
+body.office-ui .publication-seo-preview small {color:var(--pg-gold)}
+body.office-ui .event-media-card,body.office-ui .public-field {background:white;border-color:var(--pg-border);border-radius:12px}
+body.office-ui .event-media-preview {background:#eef3f1;min-width:0;width:100%;border-radius:10px}
+body.office-ui .event-media-card {grid-template-columns:minmax(0,1fr)}
+body.office-ui .event-media-card>* {min-width:0;max-width:100%}
+body.office-ui .event-media-card img {max-width:100%}
+body.office-ui .editor-required-note {background:var(--mint);border-radius:8px}
+body.office-ui .admin-access-workspace .ticket-hero {padding:0 0 15px;border:none}
+body.office-ui .admin-access-workspace .ticket-section {padding:0}
+body.office-ui .admin-access-workspace .ticket-copy {font-size:14px;max-width:70ch}
+body.office-ui .admin-access-workspace .ticket-access-permission {background:#fff2eb;border-radius:12px}
+body.office-ui .ticket-access-mobile-header {background:var(--mint)}
+body.office-ui .ticket-attendee-metrics button {border-radius:10px;color:var(--pg-cream);border-color:var(--pg-border);background:white}
+body.office-ui .ticket-attendee-metrics button[aria-pressed=true] {background:var(--pg-gold);color:white;box-shadow:none}
+body.office-ui :is(.ticket-arrival-list .ticket-attendee-row,.ticket-arrival-empty) {background:white;border-color:var(--pg-border);color:var(--pg-cream);border-radius:9px}
+body.office-ui .ticket-arrival-list .ticket-attendee-row>span:first-child>strong {color:var(--pg-cream)}
+body.office-ui .ticket-arrival-list :is(small,[data-attendee-list-count]) {color:var(--pg-muted)}
+body.office-ui .ticket-arrival-list .attendee-not_entered {color:#87500e!important}
+body.office-ui .ticket-access-modal .text-action {color:white}
+body.office-ui .ticket-access-modal {--pg-cream:#fff;--pg-gold:#edd5ae;--pg-muted:#e4ebe6;--pg-bg:#122d28;--pg-bg3:#122d28;--pg-border:#ffffff30}
+body.office-ui .ticket-access-connection.is-online {color:#135c4c}
+body.office-ui .ticket-access-connection.is-offline {color:#9e342b}
+body.office-ui .admin-recent-orders .admin-order-row {grid-template-columns:minmax(0,1fr) auto auto minmax(180px,auto)}
+body.office-ui .admin-recent-orders .admin-order-actions {grid-column:1/-1;margin:0;padding:0;border:none}
+body.office-ui .admin-recent-orders .admin-order-row>span {font-size:13px}
+body.office-ui .admin-recent-orders .order-more small {display:block}
+body.office-ui .admin-featured-copy .text-action,body.office-ui .admin-section-label .text-action {
+  min-height:32px;background:transparent;box-shadow:none;border:0;color:var(--pg-gold);padding:4px
+}
+body.office-ui .admin-section-label {flex-wrap:wrap}
+body.office-ui .admin-order-row>* {min-width:0}
+body.office-ui .admin-workspace :is(.admin-user-create,.admin-user-row,.admin-billing-row,.admin-discount-list-panel,.admin-discount-form) * {min-width:0}
+body.office-ui .admin-discount-form .admin-section-label {align-items:start}
+body.office-ui .admin-discount-form .admin-section-label>div {flex:1 1 200px}
+body.office-ui main .admin-discount-form .admin-input-with-unit input {padding-right:36px}
+body.office-ui .admin-billing-actions {flex-wrap:wrap}
+body.office-ui .ticket-drawer-panel,body.office-ui :is(.ticket-drawer-header,.ticket-drawer-footer,.admin-ticket-card,.public-info-group) {background:white;color:var(--pg-cream);border-color:var(--pg-border)}
+body.office-ui :is(.admin-ticket-card,.public-info-group) {border-radius:12px}
+body.office-ui .editor-content .ticket-status:empty {display:none}
+body.office-ui .editor-header .status-pill {background:var(--mint);color:var(--pg-gold);border-radius:8px;border:0}
+@media(max-width:1210px) {
+  .admin-stat-grid svg {display:none}
+  body.office-ui .admin-discount-layout {grid-template-columns:minmax(0,1fr)}
+  body.office-ui .admin-progress {grid-template-columns:1fr}
+  body.office-ui .admin-user-form,body.office-ui .admin-user-row,body.office-ui [data-lead-settings] {grid-template-columns:repeat(2,minmax(0,1fr))}
+  body.office-ui [data-admin-lead-form-page] .admin-order-toolbar {grid-template-columns:repeat(2,minmax(0,1fr))}
+  body.office-ui .admin-user-actions {flex-wrap:wrap}
+  body.office-ui .admin-billing-row {grid-template-columns:minmax(0,1.3fr) minmax(0,1fr) auto}
+  body.office-ui .admin-billing-row .admin-billing-amount {justify-self:start}
+  body.office-ui .admin-billing-row .admin-billing-actions {grid-column:2/-1}
+  body.office-ui .contact-row {grid-template-columns:repeat(2,minmax(0,1fr)) auto;gap:6px}
+  .office-ui .contact-row span:last-child {grid-column:3;grid-row:1/3}
+}
+@media(max-width:1020px) {
+  body.office-ui .admin-workspace {padding:20px}
+  body.office-ui .admin-order-row,body.office-ui .admin-recent-orders .admin-order-row {grid-template-columns:1fr 1fr}
+  body.office-ui .admin-order-row>div:first-child {grid-column:1/-1}
+  body.office-ui .admin-order-row .admin-order-amount {grid-column:1/-1;text-align:left}
+  body.office-ui .admin-order-row .admin-order-amount small {font-size:12px}
+  body.office-ui .admin-order-row .status-pill {justify-self:end}
+  body.office-ui .admin-featured-copy {padding:16px}
+  body.office-ui .admin-featured-event {grid-template-columns:23% minmax(0,1fr)}
+  body.office-ui .contact-detail-grid {grid-template-columns:minmax(0,1fr)}
+  body.office-ui main :is(.admin-stat-grid article,.calendar-stats article,.analytics-kpi) {padding:14px}
+  body.office-ui .admin-inline-actions .ticket-btn {padding:8px 10px}
+  body.office-ui .admin-billing-health {grid-template-columns:minmax(0,1fr)}
+  body.office-ui .admin-billing-health article+article {border:none;border-top:1px solid var(--pg-border)}
+}
+@media(max-width:910px) {
+  body.office-ui :is(.admin-stat-grid,.calendar-stats,.analytics-kpis) {grid-template-columns:repeat(2,minmax(0,1fr))}
+  body.office-ui .admin-billing-row {grid-template-columns:repeat(2,minmax(0,1fr))}
+  body.office-ui .admin-billing-row .admin-billing-actions {grid-column:1/-1;justify-self:start}
+  body.office-ui .admin-featured-event {grid-template-columns:minmax(0,1fr)}
+  body.office-ui .admin-featured-image {height:155px}
+}
+@media(max-width:760px) {
+  body.admin-backoffice-page:not(.admin-drawer-open) .admin-sidebar {box-shadow:none}
+  body.admin-backoffice-page .admin-drawer-close {flex:none}
+  body.office-ui .admin-workspace {padding:20px 14px calc(22px + env(safe-area-inset-bottom))}
+  body.office-ui .admin-page-heading {margin-bottom:16px;align-items:start}
+  body.office-ui .admin-page-heading p {font-size:13px}
+  body.office-ui main :is(input:not([type=checkbox],[type=radio],[type=range],[type=color]),select,textarea) {font-size:16px}
+  body.office-ui :is(.admin-inline-actions,.admin-create-actions) {width:100%;gap:8px}
+  body.office-ui :is(.admin-inline-actions,.admin-create-actions) .ticket-btn {flex:1 1 120px;width:auto;min-height:44px}
+  body.office-ui .admin-event-lifecycle-actions {display:flex;flex-wrap:wrap;gap:10px}
+  body.office-ui .admin-order-row {padding:14px;gap:10px}
+  body.office-ui .admin-section-label>.ticket-eyebrow {font-size:18px}
+  body.office-ui .admin-section-label .text-action {font-size:12px;width:auto}
+  body.office-ui .admin-order-row .text-action {justify-self:end}
+  body.office-ui .admin-sidebar [data-admin-nav-item] {min-height:44px}
+  body.office-ui :is(.admin-stat-grid,.calendar-stats,.analytics-kpis) {gap:8px;margin-bottom:14px}
+  body.office-ui main :is(.admin-stat-grid,.calendar-stats,.analytics-kpi) strong {font-size:clamp(18px,5vw,23px)}
+  body.office-ui main :is(.admin-stat-grid,.calendar-stats,.analytics-kpi) span {font-size:12px}
+  body.office-ui .admin-discount-layout :is(.admin-discount-form,.admin-discount-list-panel,.admin-discount-history) {padding:16px}
+  body.office-ui .admin-discount-row {display:grid;grid-template-columns:minmax(0,1fr)}
+  body.office-ui .admin-login-card {margin:20px auto;min-height:0}
+  body.office-ui .editor-content {padding:20px 14px}
+  body.office-ui .event-media-manager {grid-template-columns:minmax(0,1fr)}
+  body.office-ui .event-media-card {padding:14px}
+  body.office-ui .admin-login-intro {padding:24px;min-height:32dvh;gap:24px}
+  body.office-ui .admin-login-intro h1 {font-size:34px}
+  body.office-ui .admin-login-intro .ticket-eyebrow {display:none}
+  body.office-ui .editor-header {position:static}
+  body.office-ui .editor-sidebar {top:0}
+  body.office-ui .calendar-toolbar {padding:12px}
+  body.office-ui .calendar-tools {display:flex;flex-wrap:wrap;gap:8px}
+  body.office-ui .calendar-tools .calendar-month-picker {flex:1;min-width:135px}
+  body.office-ui main .calendar-month-picker input {width:100%}
+  body.office-ui .calendar-day .calendar-day-number {max-width:100%}
+  body.office-ui .calendar-suite-summary {gap:5px}
+  body.office-ui .admin-sidebar .admin-section-search {margin-top:14px}
+}
+@media(max-width:620px) {
+  body.office-ui .admin-user-form,body.office-ui .admin-user-row,body.office-ui [data-lead-settings],
+  body.office-ui .admin-billing-row,body.office-ui [data-admin-lead-form-page] .admin-order-toolbar {grid-template-columns:minmax(0,1fr)}
+  .office-wide {grid-column:auto}
+  body.office-ui .admin-user-actions {align-items:stretch}
+  body.office-ui .admin-user-create {padding:16px}
+  body.office-ui .admin-billing-row .admin-billing-actions {width:100%}
+  body.office-ui .contact-row {padding:14px;grid-template-columns:minmax(0,1fr) auto;gap:6px}
+  .office-ui .contact-row>span:nth-child(2) {grid-column:1/-1}
+  .office-ui .contact-row span:last-child {grid-column:2;grid-row:1}
+  .office-ui .contact-row span:first-child {grid-column:1}
+  body.office-ui .contact-consent {grid-column:1/-1}
+  body.office-ui .admin-order-toolbar .admin-filter-group {width:100%}
+  body.office-ui .admin-filter-group button {min-width:0}
+  body.office-ui .ticket-btn {min-height:44px}
+  body.office-ui .admin-discount-list-panel .admin-discount-list-filters {grid-template-columns:minmax(0,1fr)}
+}

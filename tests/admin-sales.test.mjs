@@ -6,7 +6,7 @@ import assert from 'node:assert/strict';
 const source = readFileSync(new URL('../assets/js/admin-backoffice.js', import.meta.url), 'utf8');
 const ctx = vm.createContext({Intl, Date, URL, window: {location: {origin:'https://example.test', hostname:'example.test'}}, document:{addEventListener:()=>{},body:{getAttribute:()=> 'manual'}}});
 // Exercise the real closure functions without starting the browser UI or making API calls.
-vm.runInContext(source.replace('  initTicketShare();', `  globalThis.sales = {isFiscalOrder, billingOrderRow, isClosedOrder, isDoorPaymentPending, isExpiredReservation, isPendingReservation, isSoldOrder, canOpenPayment, salesOrderMatches, salesRows, orderOrigin, orderNotes, orderContactUrl, nativeChatUrl, cashWhatsAppUrl, orderActions, renderOrdersRows, renderCalendarBookings, reservationDateText, eventCard}; state.session = {role:'admin'}; return;\n  initTicketShare();`), ctx);
+vm.runInContext(source.replace('  initTicketShare();', `  globalThis.sales = {metrics, renderLeadFormAdmin, isFiscalOrder, billingOrderRow, isClosedOrder, isDoorPaymentPending, isExpiredReservation, isPendingReservation, isSoldOrder, canOpenPayment, salesOrderMatches, salesRows, orderOrigin, orderNotes, orderContactUrl, nativeChatUrl, cashWhatsAppUrl, orderActions, renderOrdersRows, renderCalendarBookings, reservationDateText, eventCard}; state.session = {role:'admin'}; return;\n  initTicketShare();`), ctx);
 vm.runInContext(readFileSync(new URL('../assets/js/admin-reservations.js', import.meta.url), 'utf8'), ctx);
 ctx.location = ctx.window.location;
 const s = ctx.sales;
@@ -402,4 +402,40 @@ test('la ficha seleccionable solo ofrece registrar pagos con saldo activo y sin 
   {status:'expired',occupancy_status:'expired'},{economic_status:'paid',outstanding_cents:0}]){
   assert.doesNotMatch(s.renderOrdersRows([{...row,...change}],false),/data-reservation-pay=/);
  }
+});
+
+test('el panel ordena las próximas fechas y separa los eventos de prueba y los borradores',()=>{
+  vm.runInContext(readFileSync(new URL('../assets/js/public-agenda.js', import.meta.url), 'utf8'), ctx);
+  const event = {status:'published', starts_at:'2099-12-01 10:00:00', available:10};
+  const data = s.metrics([
+    event, {...event, starts_at:'2099-01-02 12:00:00',available:3},
+    {...event, status:'cancelled'}, {...event, effective_status:'archived'},
+    {...event, status:'draft'}, {...event, is_test:true, revenue_cents:9000},
+    {...event, starts_at:'2020-06-01 10:00:00', revenue_cents:4500}
+  ]);
+  assert.equal(data.upcoming.length,2);
+  assert.equal(data.upcoming[0].available,3);
+  assert.equal(data.pending,13);
+  assert.equal(data.drafts,1);
+  assert.equal(data.revenue,4500);
+  assert.equal(s.metrics([{...event,status:'draft'}]).upcoming.length,0);
+});
+
+test('las solicitudes se pueden leer y filtrar sin pedidos y sin reemplazar el formulario',()=>{
+  const root = {querySelector:()=>null};
+  const lead = {id:37, name:'Ana & Luis', status:'new',event_type:'Boda',
+    answers:{answers:{'q-ciudad':'<Murcia>'},multi_select:{estilo:['Exterior','Noche']},years_together:0}};
+  s.renderLeadFormAdmin(root,{},[lead],null);
+  assert.match(root.innerHTML,/Ana &amp; Luis/);
+  assert.match(root.innerHTML,/data-lead-open="37"/);
+  const initial = root.innerHTML, rows = {}, detail = {};
+  root.querySelector = selector => selector === '[data-lead-requests]' ? rows : detail;
+  root.querySelectorAll = () => [];
+  s.renderLeadFormAdmin(root,{},[],lead);
+  assert.equal(root.innerHTML,initial);
+  assert.match(rows.innerHTML,/no hay solicitudes/i);
+  assert.match(detail.innerHTML,/Ana &amp; Luis/);
+  assert.match(detail.innerHTML,/&lt;Murcia&gt;/);
+  assert.match(detail.innerHTML,/Exterior · Noche/);
+  assert.match(detail.innerHTML,/Años juntos<\/dt><dd>0<\/dd>/);
 });

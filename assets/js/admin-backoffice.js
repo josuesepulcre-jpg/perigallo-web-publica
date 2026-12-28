@@ -63,7 +63,7 @@
     if (path.indexOf("/admin/descuentos") === 0) return "discounts";
     if (path.indexOf("/admin/formulario") === 0) return "lead_form";
     if (path.indexOf("/admin/analitica") === 0) return "analytics";
-    if (path.indexOf("/admin/acceso") === 0) return "access";
+    if (path.indexOf("/admin/acceso") === 0 || path.indexOf("/admin/entradas/acceso") === 0) return "access";
     if (path.indexOf("/admin/usuarios") === 0) return "users";
     return "dashboard";
   }
@@ -71,19 +71,59 @@
   function roleLabel(role) { return role === "control_acceso" ? "Control de acceso" : "Administrador"; }
 
   function setAdminDrawer(open) {
-    document.body.classList.toggle("admin-drawer-open", !!open);
-    document.querySelectorAll("[data-admin-drawer-toggle]").forEach(function (button) {
-      button.setAttribute("aria-expanded", String(!!open));
-    });
+    var sidebar = document.querySelector("[data-admin-nav]");
+    if (!sidebar) return;
+    var mobile = window.matchMedia("(max-width:760px)").matches;
+    var toggle = document.querySelector("[data-admin-drawer-toggle]");
+    if (!toggle) return;
+    var wasOpen = document.body.classList.contains("admin-drawer-open");
+    open = mobile && open;
+    document.body.classList.toggle("admin-drawer-open", open);
+    toggle.setAttribute("aria-expanded", String(open));
+    document.querySelector(".admin-workspace").inert = open;
+    toggle.closest("header").inert = open;
+    sidebar.inert = mobile && !open;
+    if (open) sidebar.querySelector("[data-admin-drawer-close]").focus();
+    else if (wasOpen && mobile) toggle.focus();
   }
 
-  function ensureAdminMobileStyles() {
-    if (document.querySelector('link[data-admin-mobile-styles]')) return;
-    var stylesheet = document.createElement("link");
-    stylesheet.rel = "stylesheet";
-    stylesheet.href = "/assets/css/admin-mobile.css?v=20260819-event-test-mode-v1";
-    stylesheet.setAttribute("data-admin-mobile-styles", "");
-    document.head.appendChild(stylesheet);
+  function enableSectionSearch(sidebar) {
+    var input = sidebar.querySelector("[data-find-section]");
+    var links = Array.from(sidebar.querySelectorAll("[data-admin-nav-item]"));
+    var normalize = text => text.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().trim();
+    function filter() {
+      var term = normalize(input.value);
+      links.forEach(link => link.hidden = !normalize(link.textContent).includes(term));
+      sidebar.querySelectorAll(".admin-nav-label").forEach(label => {
+        var next = label.nextElementSibling;
+        while (next && next.hidden && next.matches("a")) next = next.nextElementSibling;
+        label.hidden = !next || !next.matches("a");
+      });
+      sidebar.querySelector("[data-nav-empty]").hidden = links.some(link => !link.hidden);
+    }
+    input.addEventListener("input", filter);
+    input.addEventListener("keydown", event => {
+      if (event.key === "Escape" && input.value) {
+        event.preventDefault();
+        event.stopPropagation();
+        input.value = "";
+        filter();
+      }
+      var first = links.find(link => !link.hidden);
+      if (first && event.key === "ArrowDown") { event.preventDefault(); first.focus(); }
+      if (first && event.key === "Enter" && input.value.trim() && !event.isComposing) {
+        event.preventDefault();
+        first.click();
+      }
+    });
+    document.addEventListener("keydown", event => {
+      if (event.key?.toLowerCase() !== "k" || !(event.metaKey || event.ctrlKey) || event.altKey ||
+          document.querySelector("dialog[open],[aria-modal=true]:not([hidden])")) return;
+      event.preventDefault();
+      if (sidebar.inert) setAdminDrawer(true);
+      input.focus();
+      input.select();
+    });
   }
 
   function installMobileAdminHeader(sidebar, sectionTitle) {
@@ -102,6 +142,8 @@
     sidebar.id = "adminSidebar";
     shell.insertBefore(header, sidebar);
     shell.insertBefore(backdrop, sidebar);
+    window.matchMedia("(max-width:760px)").addEventListener("change", () => setAdminDrawer(false));
+    setAdminDrawer(false);
     header.querySelector("[data-admin-drawer-toggle]").addEventListener("click", function () { setAdminDrawer(!document.body.classList.contains("admin-drawer-open")); });
     backdrop.addEventListener("click", function () { setAdminDrawer(false); });
     sidebar.addEventListener("click", function (event) { if (event.target.closest("a, [data-admin-drawer-close]")) setAdminDrawer(false); });
@@ -113,9 +155,6 @@
   }
 
   function injectShell(sessionData) {
-    ensureAdminMobileStyles();
-    document.querySelectorAll("[data-admin-user-name]").forEach(function (node) { node.textContent = sessionData.operator || "Perigallo"; });
-    document.querySelectorAll("[data-admin-user-role]").forEach(function (node) { node.textContent = roleLabel(sessionData.role); });
     document.querySelectorAll("[data-admin-nav]").forEach(function (node) {
       var active = currentNav();
       var navigation = sessionData.role === "control_acceso"
@@ -145,10 +184,22 @@
           '</nav>';
       node.innerHTML =
         '<div class="admin-drawer-header"><a class="admin-brand" href="/admin/" aria-label="Administración Perigallo"><img src="/brand/perigallo-lockup-white.svg" alt="Perigallo"><span>Administración</span></a><button class="admin-drawer-close" type="button" data-admin-drawer-close aria-label="Cerrar menú">×</button></div>' +
-        navigation +
+        (sessionData.role === "admin" ? '<label class="admin-section-search">'+salesIcon("search")+
+          '<input type="search" data-find-section aria-label="Buscar sección" placeholder="Buscar sección" autocomplete="off"><kbd>'+
+          (/Mac|iPhone|iPad/.test(navigator.platform) ? '⌘ K' : 'Ctrl K')+'</kbd></label>' : '') +
+        navigation + '<span data-nav-empty hidden role="status">Sin coincidencias</span>' +
         '<div class="admin-account"><span data-admin-user-name></span><small data-admin-user-role></small><button type="button" data-admin-logout>Cerrar sesión</button></div>';
       var activeNode = node.querySelector('[data-admin-nav-item="' + active + '"]');
-      if (activeNode) activeNode.classList.add("is-active");
+      if (activeNode) {
+        activeNode.classList.add("is-active");
+        activeNode.setAttribute("aria-current", "page");
+      }
+      var icons = {dashboard:"home",calendar:"calendar",events:"ticket",archive:"gallery",sales:"wallet",billing:"file",
+        contacts:"users",lead_form:"chat",discounts:"tag",analytics:"chart",instagram:"camera",access:"scan",users:"sliders"};
+      node.querySelectorAll("[data-admin-nav-item]").forEach(link => {
+        link.insertAdjacentHTML("afterbegin", salesIcon(icons[link.dataset.adminNavItem]));
+      });
+      if (node.querySelector("[data-find-section]")) enableSectionSearch(node);
       installMobileAdminHeader(node, activeNode ? activeNode.textContent : "Administración");
     });
     document.querySelectorAll("[data-admin-user-name]").forEach(function (node) { node.textContent = sessionData.operator || "Perigallo"; });
@@ -207,16 +258,15 @@
     });
   }
 
-  function metrics(events, orders) {
-    var now = new Date();
-    var upcoming = events.filter(function (event) { return event.status !== "archived" && new Date(String(event.starts_at).replace(" ", "T")) >= now; });
-    var paid = orders.filter(function (order) { return order.payment_status === "paid" || order.status === "paid"; });
+  function metrics(events) {
+    events = events.filter(event => !Number(event.is_test));
+    var upcoming = window.PerigalloAgenda.upcoming(events.filter(event =>
+      !["cancelled","archived","finished","draft"].includes(event.effective_status)));
     return {
       upcoming: upcoming,
       drafts: events.filter(function (event) { return event.effective_status === "draft" || event.status === "draft"; }).length,
-      published: events.filter(function (event) { return event.visible; }).length,
       sold: events.reduce(function (total, event) { return total + Number(event.sold || 0); }, 0),
-      pending: events.reduce(function (total, event) { return total + Number(event.available || 0); }, 0),
+      pending: upcoming.reduce(function (total, event) { return total + Number(event.available || 0); }, 0),
       revenue: events.reduce(function(total,event){return total+Number(event.revenue_cents||0);},0)
     };
   }
@@ -244,20 +294,23 @@
   function renderDashboard(summary, orders) {
     var root = document.querySelector("[data-admin-dashboard]");
     if (!root) return;
-    var data = metrics(summary.events || [], orders || []);
-    var featured = data.upcoming[0] || (summary.events || [])[0];
+    var data = metrics(summary.events || []);
+    var featured = data.upcoming[0];
     var holdedReview = (summary.holded || []).reduce(function (total, row) { return total + (row.holded_status === "requires_review" ? Number(row.total || 0) : 0); }, 0);
     root.innerHTML =
-      '<section class="admin-page-heading"><div><span class="ticket-eyebrow">Administración Perigallo</span><h1>Todo lo que ocurre, <em>conectado.</em></h1><p>Gestiona experiencias, ventas y acceso desde un único lugar.</p></div><a class="ticket-btn primary" href="/admin/eventos/?new=1">Crear evento</a></section>' +
+      '<section class="admin-page-heading"><div><h1>Panel principal</h1><p class="office-date">'+
+      escapeHtml(new Intl.DateTimeFormat("es-ES",{dateStyle:"full",timeZone:"Europe/Madrid"}).format(new Date()))+
+      '</p></div><div class="admin-inline-actions"><a class="ticket-btn" href="/admin/ventas/">'+salesIcon("wallet")+
+      'Reservas y ventas</a><a class="ticket-btn primary" href="/admin/eventos/?new=1">'+salesIcon("plus")+'Crear evento</a></div></section>'+
       '<section class="admin-stat-grid" aria-label="Resumen de actividad">' +
-        '<article><span>Próximos eventos</span><strong>' + data.upcoming.length + '</strong><small>' + data.drafts + ' borradores</small></article>' +
-        '<article><span>Entradas vendidas</span><strong>' + data.sold + '</strong><small>En todos los eventos</small></article>' +
-        '<article><span>Ingresos cobrados</span><strong>' + formatMoney(data.revenue) + '</strong><small>Pedidos confirmados</small></article>' +
-        '<article><span>Capacidad pendiente</span><strong>' + data.pending + '</strong><small>Plazas aún disponibles</small></article>' +
-        '<article><span>Holded · revisión</span><strong>' + holdedReview + '</strong><small>' + (holdedReview ? 'Pedidos que requieren revisión' : 'Sin alertas fiscales') + '</small></article>' +
+        '<article>'+salesIcon("calendar")+'<span>Próximos eventos</span><strong>' + data.upcoming.length + '</strong><small>' + data.drafts + (data.drafts === 1 ? ' borrador' : ' borradores') + '</small></article>' +
+        '<article>'+salesIcon("ticket")+'<span>Plazas disponibles</span><strong>' + data.pending + '</strong><small>En próximos eventos</small></article>' +
+        '<article>'+salesIcon("users")+'<span>Entradas vendidas</span><strong>' + data.sold + '</strong><small>Sin eventos de prueba</small></article>' +
+        '<article>'+salesIcon("wallet")+'<span>Ingresos cobrados</span><strong>' + formatMoney(data.revenue) + '</strong><small>Pedidos confirmados</small></article>' +
       '</section>' +
-      (featured ? '<section class="admin-dashboard-section"><div class="admin-section-label"><span class="ticket-eyebrow">Próximo evento</span><a class="text-action" href="/admin/eventos/">Ver todos los eventos</a></div>' + eventCard(featured, true) + '</section>' : '<section class="admin-empty"><strong>Todavía no hay eventos.</strong><span>Crea la primera experiencia para empezar a vender entradas.</span><a class="ticket-btn primary" href="/admin/eventos/?new=1">Crear evento</a></section>') +
-      '<section class="admin-dashboard-section"><div class="admin-section-label"><div><span class="ticket-eyebrow">Actividad reciente</span><h2>Últimos pedidos</h2></div><a class="text-action" href="/admin/ventas/">Reservas y ventas</a></div><div class="admin-recent-orders">' + renderOrdersRows(orders.slice(0, 6), true) + '</div></section>';
+      (holdedReview && state.session.is_owner ? '<a class="office-alert" href="/admin/facturacion/">Holded · Revisar pedidos ('+holdedReview+') '+salesIcon("next")+'</a>' : '')+
+      (featured ? '<section class="admin-dashboard-section"><div class="admin-section-label"><span class="ticket-eyebrow">Próximo evento</span><a class="text-action" href="/admin/eventos/">Ver todos los eventos</a></div>' + eventCard(featured, true) + '</section>' : '<section class="admin-empty"><strong>No hay próximos eventos.</strong><span>Consulta los borradores y las experiencias anteriores.</span><a class="ticket-btn" href="/admin/eventos/">Ver eventos</a></section>') +
+      '<section class="admin-dashboard-section"><div class="admin-section-label"><h2>Últimos pedidos</h2><a class="text-action" href="/admin/ventas/">Reservas y ventas</a></div><div class="admin-recent-orders">' + renderOrdersRows(orders.slice(0, 6), true) + '</div></section>';
   }
 
   function isClosedOrder(order) { if(order.is_reservation)return order.occupancy_status==='cancelled'; return [order.display_status, order.status, order.order_status, order.payment_status].some(function (status) { return status === "cancelled" || status === "refunded"; }); }
@@ -546,6 +599,13 @@
 
   function salesIcon(key) {
     var paths = {
+      home: "M3 10l9-7 9 7v11h-7v-7h-4v7H3z",
+      ticket: "M3 5h18v5a2 2 0 0 0 0 4v5H3v-5a2 2 0 0 0 0-4zM15 5v3m0 3v2m0 3v3",
+      gallery: "M3 4h18v16H3zM3 17l6-6 4 4 3-3 5 5M16 8h.1",
+      tag: "M3 3h9l9 9-9 9-9-9zM8 8h.1",
+      chart: "M4 3v17h17M8 15v-4m5 4V5m5 10V8",
+      camera: "M8 3h8q5 0 5 5v8q0 5-5 5H8q-5 0-5-5V8q0-5 5-5M16 12a4 4 0 1 1-8 0 4 4 0 1 1 8 0M17 7h.1",
+      scan: "M3 9V4h5m8 0h5v5M3 15v5h5m8 0h5v-5M3 12h18",
       calendar: "M5 5h14q2 0 2 2v12q0 2-2 2H5q-2 0-2-2V7q0-2 2-2M7 3v4m10-4v4M3 10h18",
       file: "M5 3h9l5 5v13H5zM14 3v6h5M9 13h6m-6 4h6",
       plus: "M12 5v14M5 12h14", more: "M5 12h.2M12 12h.2M19 12h.2",
@@ -673,7 +733,7 @@
           '<details class="sale-extra"><summary>Entrega y datos del pedido</summary><small>' + escapeHtml(order.event_title || "Evento por asignar") + '</small>' +
           metadata + delivery + holded + '</details>' + orderActions(order, true) + '</div></article>';
       }
-      return '<article class="admin-order-row"><div><strong>' + escapeHtml(order.name || "Comprador sin nombre") + '</strong><small>' + escapeHtml(order.event_title || "Evento por asignar") + ' · ' + escapeHtml(reference) + ' · ' + paymentMethod + cashStatus + allergySummary + (Number(order.is_test) ? ' · Prueba' : '') + '</small>' + places + metadata + paymentNote + holded + delivery + '</div><span>' + Number(order.ticket_quantity || 0) + (order.is_reservation?' plaza':' entrada') + (Number(order.ticket_quantity || 0) === 1 ? "" : "s") + '</span>' + (order.is_reservation && window.PerigalloReservations ? window.PerigalloReservations.pill(order) : '<span class="status-pill status-' + escapeHtml(displayStatus) + '">' + escapeHtml(statusLabel(displayStatus)) + '</span>') + '<span class="admin-order-amount">' + amount + '</span>' + (manualTicketWhatsAppLink(order) ? '<div class="admin-order-actions">' + manualTicketWhatsAppLink(order) + '</div>' : "") + '</article>';
+      return '<article class="admin-order-row"><div><strong>' + escapeHtml(order.name || "Comprador sin nombre") + '</strong><small>' + escapeHtml(order.event_title || "Evento por asignar") + ' · ' + escapeHtml(reference) + ' · ' + paymentMethod + cashStatus + allergySummary + (Number(order.is_test) ? ' · Prueba' : '') + '</small>' + places + paymentNote + '<details class="order-more"><summary>Contacto y entrega</summary>' + metadata + holded + delivery + '</details></div><span>' + Number(order.ticket_quantity || 0) + (order.is_reservation?' plaza':' entrada') + (Number(order.ticket_quantity || 0) === 1 ? "" : "s") + '</span>' + (order.is_reservation && window.PerigalloReservations ? window.PerigalloReservations.pill(order) : '<span class="status-pill status-' + escapeHtml(displayStatus) + '">' + escapeHtml(statusLabel(displayStatus)) + '</span>') + '<span class="admin-order-amount">' + amount + '</span>' + (manualTicketWhatsAppLink(order) ? '<div class="admin-order-actions">' + manualTicketWhatsAppLink(order) + '</div>' : "") + '</article>';
     }).join("");
   }
 
@@ -703,10 +763,10 @@
           '<section class="admin-empty"><strong>¿Vas a gestionar la puerta?</strong><span>Selecciona el evento y abre el escáner desde tu teléfono. La configuración, publicación y ventas están disponibles únicamente para la cuenta de administración.</span><a class="ticket-btn primary" href="/admin/acceso/">Abrir escáner</a></section>';
         return;
       }
-      Promise.all([request(api + "/admin/summary"), request(api + "/admin/orders")]).then(function (result) {
-        state.events = result[0].summary.events || [];
-        state.orders = result[1].orders || [];
-        renderDashboard(result[0].summary, state.orders);
+      request(api + "/admin/summary").then(function (result) {
+        state.events = result.summary.events || [];
+        state.orders = result.summary.latest_orders || [];
+        renderDashboard(result.summary, state.orders);
       }).catch(function (error) { renderPageError(error.message); });
     });
   }
@@ -1778,20 +1838,61 @@
     return ({ new: "Nueva", contacted: "Contactada", follow_up: "En seguimiento", proposal_sent: "Propuesta enviada", closed: "Cerrada", discarded: "Descartada" })[status] || status;
   }
 
+  function leadAnswers(answers) {
+    var labels = new Map(Object.entries({
+      answers:"Respuestas",multi_select:"Preferencias",ranking:"Prioridades",years_together:"Años juntos",
+      age_1:"Edad 1",age_2:"Edad 2","q-n1":"Nombre","q-n2":"Nombre de la pareja","q-email":"Correo",
+      "q-tel":"Teléfono","q-invitados-estimado":"Invitados previstos","q-inv-ninos-n":"Niños",
+      "q-fecha-alt":"Fecha alternativa","tipo-boda":"Tipo de celebración"
+    }));
+    function format(value) {
+      if (value == null || value === "") return "";
+      if (typeof value === "boolean") return value ? "Sí" : "No";
+      if (typeof value !== "object") return escapeHtml(value);
+      if (Array.isArray(value)) return value.map(format).filter(Boolean).join(" · ");
+      var rows = Object.entries(value).map(function ([key, item]) {
+        var answer = format(item);
+        if (!answer) return "";
+        var title = labels.get(key) || key.replace(/^q-/, "").replace(/[-_]/g, " ");
+        return '<div><dt>' + escapeHtml(title) + '</dt><dd>' + answer + '</dd></div>';
+      }).join("");
+      return rows ? '<dl>' + rows + '</dl>' : "";
+    }
+    var content = format(answers);
+    return content ? '<div class="lead-answers">' + content + '</div>' : '<p>Sin respuestas adicionales.</p>';
+  }
+
   function renderLeadFormAdmin(root, settings, requests, selected) {
-    var selectedDetail = selected ? '<section class="admin-dashboard-section"><div class="admin-section-label"><div><span class="ticket-eyebrow">Solicitud ' + escapeHtml(selected.public_reference) + '</span><h2>' + escapeHtml(selected.name) + (selected.partner_name ? ' y ' + escapeHtml(selected.partner_name) : '') + '</h2></div><button class="text-action" type="button" data-lead-close-detail>Cerrar ficha</button></div><article class="admin-empty" style="justify-items:stretch"><p><strong>Contacto</strong><br>' + escapeHtml(selected.email || 'Sin email') + ' · ' + escapeHtml(selected.phone || 'Sin teléfono') + '</p><p><strong>Evento</strong><br>' + escapeHtml(selected.event_type) + ' · ' + escapeHtml(selected.event_date || 'Fecha por definir') + ' · ' + escapeHtml(selected.guest_count || 'Asistentes por definir') + '</p><p><strong>Notificación</strong><br>' + escapeHtml(selected.email_status) + (selected.email_error ? ' · ' + escapeHtml(selected.email_error) : '') + '</p><label class="admin-search" style="width:100%"><span>Estado comercial</span><select data-lead-detail-status>' + ["new", "contacted", "follow_up", "proposal_sent", "closed", "discarded"].map(function (status) { return '<option value="' + status + '"' + (selected.status === status ? ' selected' : '') + '>' + leadStatusLabel(status) + '</option>'; }).join('') + '</select></label><pre style="overflow:auto;max-height:58vh;white-space:pre-wrap;color:var(--pg-cream);font:400 .75rem/1.6 monospace">' + escapeHtml(JSON.stringify(selected.answers || {}, null, 2)) + '</pre></article></section>' : '';
+    var selectedDetail = selected ? '<section class="admin-dashboard-section"><div class="admin-section-label"><div>'+
+      '<span class="ticket-eyebrow">Solicitud ' + escapeHtml(selected.public_reference) + '</span><h2>' +
+      escapeHtml(selected.name) + (selected.partner_name ? ' y ' + escapeHtml(selected.partner_name) : '') +
+      '</h2></div><button class="text-action" type="button" data-lead-close-detail>Cerrar ficha</button></div>'+
+      '<article class="lead-card"><p><strong>Contacto</strong><br>' + escapeHtml(selected.email || 'Sin correo') +
+      '<br>' + escapeHtml(selected.phone || 'Sin teléfono') + '</p><p><strong>Evento</strong><br>' +
+      escapeHtml(selected.event_type) + ' · ' + escapeHtml(selected.event_date || 'Fecha por definir') + '<br>' +
+      (selected.guest_count ? escapeHtml(selected.guest_count)+' invitados' : 'Asistentes por definir') +
+      '</p><p><strong>Aviso por correo</strong><br>' +
+      (selected.email_status === 'sent' ? 'Enviado' : selected.email_status === 'failed' ? 'Fallido' : 'Pendiente') +
+      (selected.email_error ? ' · ' + escapeHtml(selected.email_error) : '') + '</p>'+
+      '<label class="admin-search"><span>Estado comercial</span><select data-lead-detail-status>' +
+      ["new", "contacted", "follow_up", "proposal_sent", "closed", "discarded"].map(function (status) {
+        return '<option value="' + status + '"' + (selected.status === status ? ' selected' : '') + '>' + leadStatusLabel(status) + '</option>';
+      }).join('') + '</select></label>' + leadAnswers(selected.answers) + '</article></section>' : '';
     var rows = requests.length ? requests.map(function (requestItem) {
-      var metadata = '<small>' + escapeHtml(orderOrigin(order)) + ' · Creada: ' + escapeHtml(reservationDateText(order.created_at)) + ' · Madrid' + '</small>' +
-        '<small>Contacto: ' + escapeHtml(order.phone || "Sin teléfono") + ' · ' + escapeHtml(order.email || "Sin correo") + '</small>' +
-        (order.reservation_expires_at && !isSoldOrder(order) ? '<small>' + (isExpiredReservation(order) ? 'Caducó: ' : 'Caduca: ') + escapeHtml(reservationDateText(order.reservation_expires_at)) + ' · hora de Madrid</small>' : '') +
-        (order.cash_payment_recorded_by ? '<small>Cobro registrado por: ' + escapeHtml(order.cash_payment_recorded_by) + '</small>' : '');
-      if (isPendingReservation(order)) delivery = '<small>Reserva pendiente de pago · entradas todavía sin emitir</small>';
-      if (isExpiredReservation(order)) delivery = '<small>Reserva caducada · enlace de pago no disponible</small>';
       return '<article class="admin-order-row"><div><strong>' + escapeHtml(requestItem.name) + (requestItem.partner_name ? ' y ' + escapeHtml(requestItem.partner_name) : '') + '</strong><small>Recibida ' + escapeHtml(formatDate(requestItem.created_at, true)) + ' · ' + escapeHtml(requestItem.event_type) + ' · ' + escapeHtml(requestItem.event_date || 'Fecha por definir') + ' · ' + escapeHtml(requestItem.public_reference) + '</small></div><span>' + escapeHtml(requestItem.guest_count || '—') + ' invitados</span><span class="status-pill status-' + escapeHtml(requestItem.status) + '">' + escapeHtml(leadStatusLabel(requestItem.status)) + '</span><span>' + (requestItem.email_status === 'sent' ? 'Email enviado' : requestItem.email_status === 'failed' ? 'Email fallido' : 'Email pendiente') + '</span><button type="button" class="text-action" data-lead-open="' + Number(requestItem.id) + '">Ver solicitud</button></article>';
     }).join('') : '<div class="admin-empty"><strong>Aún no hay solicitudes.</strong><span>Las respuestas recibidas desde /formulario/ aparecerán aquí.</span></div>';
-    root.innerHTML = '<section class="admin-page-heading admin-page-heading-compact"><div><span class="ticket-eyebrow">Captación</span><h1>Formulario y <em>solicitudes.</em></h1><p>La base de datos es la fuente de verdad: cada solicitud queda guardada aunque el correo de aviso falle.</p></div><a class="ticket-btn" href="/formulario/" target="_blank" rel="noopener noreferrer">Ver formulario público</a></section>' +
-      '<section class="admin-user-create"><span class="ticket-eyebrow">Configuración</span><h2>Formulario público</h2><form class="admin-user-form" data-lead-settings><label><span>Estado</span><select name="enabled"><option value="1"' + (Number(settings.enabled) ? ' selected' : '') + '>Activo</option><option value="0"' + (!Number(settings.enabled) ? ' selected' : '') + '>Pausado</option></select></label><label><span>URL pública</span><input value="https://perigallo.com/formulario/" readonly></label><label><span>Email de destino</span><input name="recipient_email" type="email" value="' + escapeHtml(settings.recipient_email || 'hola@perigallo.com') + '"></label><label><span>Título</span><input name="title" value="' + escapeHtml(settings.title || '') + '"></label><label><span>Subtítulo</span><input name="subtitle" value="' + escapeHtml(settings.subtitle || '') + '"></label><label style="grid-column:span 2"><span>Mensaje de confirmación</span><input name="confirmation_message" value="' + escapeHtml(settings.confirmation_message || '') + '"></label><button class="ticket-btn primary" type="submit">Guardar configuración</button></form><p class="ticket-status" data-lead-settings-status></p></section>' +
-      '<section class="admin-dashboard-section"><div class="admin-section-label"><div><span class="ticket-eyebrow">Solicitudes recibidas</span><h2>Seguimiento comercial</h2></div></div><section class="admin-order-toolbar"><div class="admin-filter-group" data-lead-status-tabs>' + ["all", "new", "contacted", "follow_up", "proposal_sent", "closed", "discarded"].map(function (status) { return '<button type="button" data-lead-status="' + status + '" class="' + ((status === "all" ? !settings._leadStatus : settings._leadStatus === status) ? 'is-active' : '') + '">' + (status === 'all' ? 'Todas' : leadStatusLabel(status)) + '</button>'; }).join('') + '</div><label class="admin-search"><span>Tipo de evento</span><input type="search" data-lead-event-type value="' + escapeHtml(settings._leadEventType || '') + '" placeholder="Boda, celebración…"></label><label class="admin-search"><span>Fecha de solicitud</span><input type="date" data-lead-created-date value="' + escapeHtml(settings._leadCreatedDate || '') + '"></label><label class="admin-search"><span>Fecha prevista</span><input type="search" data-lead-event-date value="' + escapeHtml(settings._leadEventDate || '') + '" placeholder="2027-06-20"></label><label class="admin-search"><span>Buscar</span><input type="search" data-lead-search value="' + escapeHtml(settings._leadSearch || '') + '" placeholder="Nombre, email, teléfono o referencia"></label></section><section class="admin-orders-list" data-lead-requests>' + rows + '</section></section>' + selectedDetail;
+    var existing = root.querySelector("[data-lead-requests]");
+    if (existing) {
+      existing.innerHTML = rows;
+      root.querySelector("[data-lead-detail]").innerHTML = selectedDetail;
+      root.querySelectorAll("[data-lead-status]").forEach(button => {
+        button.classList.toggle("is-active", button.dataset.leadStatus === (settings._leadStatus || "all"));
+      });
+      return;
+    }
+    root.innerHTML = '<p role="alert" class="ticket-status is-error" data-admin-page-status hidden></p><section class="admin-page-heading admin-page-heading-compact"><div><span class="ticket-eyebrow">Captación</span><h1>Formulario y solicitudes</h1><p>Las solicitudes se guardan aunque falle el aviso por correo.</p></div><a class="ticket-btn" href="/formulario/" target="_blank" rel="noopener noreferrer">Ver formulario público</a></section>' +
+      '<details class="admin-user-create office-settings"><summary>Configurar formulario público</summary><form class="admin-user-form" data-lead-settings><label><span>Estado</span><select name="enabled"><option value="1"' + (Number(settings.enabled) ? ' selected' : '') + '>Activo</option><option value="0"' + (!Number(settings.enabled) ? ' selected' : '') + '>Pausado</option></select></label><label><span>URL pública</span><input value="https://perigallo.com/formulario/" readonly></label><label><span>Email de destino</span><input name="recipient_email" type="email" value="' + escapeHtml(settings.recipient_email || 'hola@perigallo.com') + '"></label><label><span>Título</span><input name="title" value="' + escapeHtml(settings.title || '') + '"></label><label><span>Subtítulo</span><input name="subtitle" value="' + escapeHtml(settings.subtitle || '') + '"></label><label class="office-wide"><span>Mensaje de confirmación</span><input name="confirmation_message" value="' + escapeHtml(settings.confirmation_message || '') + '"></label><button class="ticket-btn primary" type="submit">Guardar configuración</button></form><p class="ticket-status" data-lead-settings-status></p></details>' +
+      '<section class="admin-dashboard-section"><div class="admin-section-label"><div><span class="ticket-eyebrow">Solicitudes recibidas</span><h2>Seguimiento comercial</h2></div></div><section class="admin-order-toolbar"><div class="admin-filter-group" data-lead-status-tabs>' + ["all", "new", "contacted", "follow_up", "proposal_sent", "closed", "discarded"].map(function (status) { return '<button type="button" data-lead-status="' + status + '" class="' + ((status === "all" ? !settings._leadStatus : settings._leadStatus === status) ? 'is-active' : '') + '">' + (status === 'all' ? 'Todas' : leadStatusLabel(status)) + '</button>'; }).join('') + '</div><label class="admin-search"><span>Tipo de evento</span><input type="search" data-lead-event-type value="' + escapeHtml(settings._leadEventType || '') + '" placeholder="Boda, celebración…"></label><label class="admin-search"><span>Fecha de solicitud</span><input type="date" data-lead-created-date value="' + escapeHtml(settings._leadCreatedDate || '') + '"></label><label class="admin-search"><span>Fecha prevista</span><input type="search" data-lead-event-date value="' + escapeHtml(settings._leadEventDate || '') + '" placeholder="2027-06-20"></label><label class="admin-search"><span>Buscar</span><input type="search" data-lead-search value="' + escapeHtml(settings._leadSearch || '') + '" placeholder="Nombre, email, teléfono o referencia"></label></section><div data-lead-detail>' + selectedDetail + '</div><section class="admin-orders-list" data-lead-requests>' + rows + '</section></section>';
   }
 
   function initLeadForms() {
@@ -1801,21 +1902,29 @@
       if (session.role !== "admin") { renderPageError("Esta sección está reservada para administración."); return; }
       var filters = { status: "", q: "", event_type: "", event_date: "", created_date: "" };
       var selectedId = Number(new URLSearchParams(window.location.search).get("request") || 0);
-      function load(selected) {
+      var leadRequest = 0, settingsRequest = request(api + "/admin/formulario/settings");
+      function load(selected, reveal) {
+        var version = ++leadRequest;
         var params = new URLSearchParams();
         if (filters.status) params.set("status", filters.status);
         if (filters.q) params.set("q", filters.q);
         if (filters.event_type) params.set("event_type", filters.event_type);
         if (filters.event_date) params.set("event_date", filters.event_date);
         if (filters.created_date) params.set("created_date", filters.created_date);
-        return Promise.all([request(api + "/admin/formulario/settings"), request(api + "/admin/formulario/solicitudes?" + params.toString()), selected ? request(api + "/admin/formulario/solicitudes/" + selected) : Promise.resolve({ request: null })]).then(function (result) {
+        return Promise.all([settingsRequest, request(api + "/admin/formulario/solicitudes?" + params.toString()), selected ? request(api + "/admin/formulario/solicitudes/" + selected) : Promise.resolve({ request: null })]).then(function (result) {
+          if (version !== leadRequest) return;
+          var notice = root.querySelector("[data-admin-page-status]");
+          if (notice) notice.hidden = true;
           result[0].settings._leadStatus = filters.status;
           result[0].settings._leadSearch = filters.q;
           result[0].settings._leadEventType = filters.event_type;
           result[0].settings._leadEventDate = filters.event_date;
           result[0].settings._leadCreatedDate = filters.created_date;
+          var initial = !root.querySelector("[data-lead-requests]");
           renderLeadFormAdmin(root, result[0].settings || {}, result[1].requests || [], result[2].request);
-          bind();
+          if (initial) bind();
+          bindLeadRows();
+          if (selected && (initial || reveal)) root.querySelector("[data-lead-close-detail]")?.focus();
         });
       }
       function bind() {
@@ -1830,11 +1939,29 @@
         var search = root.querySelector("[data-lead-search]");
         if (search) search.addEventListener("input", function () { filters.q = search.value.trim(); window.clearTimeout(search._leadTimer); search._leadTimer = window.setTimeout(function () { load(selectedId).catch(function (error) { renderPageError(error.message); }); }, 250); });
         root.querySelectorAll("[data-lead-event-type], [data-lead-event-date], [data-lead-created-date]").forEach(function (field) { field.addEventListener("input", function () { var filterName = field.hasAttribute("data-lead-event-type") ? "event_type" : field.hasAttribute("data-lead-event-date") ? "event_date" : "created_date"; filters[filterName] = field.value.trim(); window.clearTimeout(field._leadTimer); field._leadTimer = window.setTimeout(function () { load(selectedId).catch(function (error) { renderPageError(error.message); }); }, 250); }); });
-        root.querySelectorAll("[data-lead-open]").forEach(function (button) { button.addEventListener("click", function () { selectedId = Number(button.dataset.leadOpen); load(selectedId).catch(function (error) { renderPageError(error.message); }); }); });
+      }
+      function bindLeadRows() {
+        root.querySelectorAll("[data-lead-open]").forEach(function (button) { button.addEventListener("click", function () { selectedId = Number(button.dataset.leadOpen); load(selectedId, true).catch(function (error) { renderPageError(error.message); }); }); });
         var close = root.querySelector("[data-lead-close-detail]");
-        if (close) close.addEventListener("click", function () { selectedId = 0; load(0).catch(function (error) { renderPageError(error.message); }); });
+        if (close) close.addEventListener("click", function () {
+          var previous = selectedId;
+          selectedId = 0;
+          load(0).then(function () {
+            (root.querySelector('[data-lead-open="'+previous+'"]') || root.querySelector('[data-lead-search]')).focus();
+          }).catch(error => renderPageError(error.message));
+        });
         var statusSelect = root.querySelector("[data-lead-detail-status]");
-        if (statusSelect) statusSelect.addEventListener("change", function () { jsonRequest(api + "/admin/formulario/solicitudes/" + selectedId + "/estado", "PUT", { status: statusSelect.value }).then(function () { load(selectedId); }).catch(function (error) { renderPageError(error.message); }); });
+        var detailId = selectedId;
+        if (statusSelect) statusSelect.addEventListener("change", async function () {
+          statusSelect.disabled = true;
+          try {
+            await jsonRequest(api + "/admin/formulario/solicitudes/" + detailId + "/estado", "PUT", {status:statusSelect.value});
+            await load(selectedId);
+          } catch (error) {
+            statusSelect.disabled = false;
+            renderPageError(error.message);
+          }
+        });
       }
       load(selectedId).catch(function (error) { renderPageError(error.message); });
     });
@@ -2233,7 +2360,7 @@
     var insights = (data.insights || []).length ? '<div class="analytics-insights">' + data.insights.map(function (item) { return '<p class="' + escapeHtml(item.tone || "") + '">' + escapeHtml(item.text) + '</p>'; }).join("") + '</div>' : analyticsTableEmpty('Los insights aparecerán al acumular datos comparables.');
     var realtime = data.realtime || { active_sessions: 0, pages: [] };
     root.innerHTML =
-      '<section class="admin-page-heading analytics-heading"><div><span class="ticket-eyebrow">Analítica</span><h1>Comportamiento y <em>conversión.</em></h1><p>Datos first-party y agregados para entender qué ocurre en Perigallo.com.</p></div><div class="analytics-live"><span>Ahora mismo</span><strong>' + analyticsNumber(realtime.active_sessions) + '</strong><small>sesiones activas</small></div></section>' +
+      '<section class="admin-page-heading analytics-heading"><div><span class="ticket-eyebrow">Analítica</span><h1>Analítica</h1><p>Visitas, actividad y conversiones de la web.</p></div><div class="analytics-live"><span>Ahora mismo</span><strong>' + analyticsNumber(realtime.active_sessions) + '</strong><small>sesiones activas</small></div></section>' +
       '<section class="analytics-controls" aria-label="Intervalo de analítica"><div class="analytics-range-tabs"><button type="button" data-analytics-range="today" class="' + (range === "today" ? "is-active" : "") + '">Hoy</button><button type="button" data-analytics-range="7d" class="' + (range === "7d" ? "is-active" : "") + '">7 días</button><button type="button" data-analytics-range="30d" class="' + (range === "30d" ? "is-active" : "") + '">30 días</button></div><form data-analytics-custom-range><label>Desde<input type="date" name="from" value="' + escapeHtml(stateData.from || "") + '"></label><label>Hasta<input type="date" name="to" value="' + escapeHtml(stateData.to || "") + '"></label><button class="ticket-btn" type="submit">Personalizado</button></form></section>' +
       '<section class="analytics-kpis">' + cards + '</section>' +
       '<section class="analytics-grid analytics-grid-main"><article class="analytics-panel analytics-timeline"><div class="analytics-panel-heading"><div><span class="ticket-eyebrow">Evolución</span><h2>Actividad en el tiempo</h2></div><div class="analytics-metric-tabs">' + ["visitors", "sessions", "pageviews", "conversions"].map(function (key) { return '<button type="button" data-analytics-metric="' + key + '" class="' + (metric === key ? "is-active" : "") + '">' + escapeHtml((kpis[key] || {}).label || key) + '</button>'; }).join("") + '</div></div><div class="analytics-bars">' + bars + '</div></article><article class="analytics-panel"><span class="ticket-eyebrow">Embudo de conversión</span><h2>De la visita a la compra</h2><div class="analytics-funnel">' + funnel + '</div></article></section>' +
@@ -2278,29 +2405,90 @@
     if (!root) return;
     requireSession(function (session) {
       if (session.role !== "admin") { renderPageError("Esta sección está reservada para administración."); return; }
+      var contactRequest = 0, searchTimer;
+      function contactsError(error) {
+        var notice = root.querySelector("[data-admin-page-status]");
+        if (notice) { notice.hidden = false; notice.textContent = error.message; }
+      }
       var consent = "all";
       var query = "";
       function consentLabel(value) { return value === "granted" ? "✓ Autorizado" : value === "revoked" ? "Revocado" : "Sin información"; }
       function consentClass(value) { return value === "granted" ? "is-granted" : value === "revoked" ? "is-revoked" : ""; }
       function render(items) {
-        root.innerHTML = '<section class="admin-page-heading admin-page-heading-compact"><div><span class="ticket-eyebrow">Gestión</span><h1>Base de <em>datos.</em></h1><p>Contactos centralizados. Los consentimientos comerciales son independientes de la compra y la privacidad.</p></div><div class="admin-inline-actions"><a class="ticket-btn" href="/api/admin/contactos/export?consent=' + encodeURIComponent(consent) + '">Exportar CSV</a>' + (session.is_owner ? '<button class="ticket-btn" type="button" data-contacts-backfill>Actualizar históricos</button>' : '') + '</div></section><section class="contacts-toolbar"><input type="search" data-contacts-search placeholder="Buscar nombre, email o teléfono" value="' + escapeHtml(query) + '"><div class="contacts-tabs">' + [["all","Todos"],["email","Email autorizado"],["whatsapp","WhatsApp autorizado"],["marketing","Marketing autorizado"],["none","Sin consentimiento"],["revoked","Revocado"]].map(function (item) { return '<button type="button" data-contacts-filter="' + item[0] + '" class="' + (consent === item[0] ? 'is-active' : '') + '">' + item[1] + '</button>'; }).join('') + '</div></section><section class="contacts-list">' + (items.length ? items.map(function (contact) { return '<button type="button" class="contact-row" data-contact-id="' + Number(contact.id) + '"><span><strong>' + escapeHtml(contact.full_name) + '</strong><small>' + escapeHtml(contact.initial_source) + ' · ' + escapeHtml(contact.last_purchase_at || contact.updated_at) + '</small></span><span>' + escapeHtml(contact.email || '—') + '<small>' + escapeHtml(contact.phone || '—') + '</small></span><span class="contact-consent ' + consentClass(contact.email_marketing) + '">Email · ' + consentLabel(contact.email_marketing) + '</span><span class="contact-consent ' + consentClass(contact.whatsapp_marketing) + '">WhatsApp · ' + consentLabel(contact.whatsapp_marketing) + '</span><span>' + Number(contact.order_count || 0) + ' pedidos</span></button>'; }).join('') : '<div class="admin-empty"><strong>No hay contactos todavía.</strong><span>Los pedidos pagados y formularios válidos se sincronizarán aquí.</span></div>') + '</section><section data-contact-detail></section>';
-        bind();
+        var list = root.querySelector(".contacts-list");
+        if (!list) {
+          root.innerHTML = '<section class="admin-page-heading admin-page-heading-compact"><div><span class="ticket-eyebrow">Gestión</span><h1>Base de datos</h1><p>Contactos centralizados. Los consentimientos comerciales son independientes de la compra y la privacidad.</p></div><div class="admin-inline-actions"><a class="ticket-btn" href="/api/admin/contactos/export?consent=' + encodeURIComponent(consent) + '">Exportar CSV</a>' + (session.is_owner ? '<button class="ticket-btn" type="button" data-contacts-backfill>Actualizar históricos</button>' : '') + '</div></section><section class="contacts-toolbar"><input type="search" data-contacts-search aria-label="Buscar contactos" placeholder="Buscar nombre, email o teléfono" value="' + escapeHtml(query) + '"><div class="contacts-tabs">' + [["all","Todos"],["email","Email autorizado"],["whatsapp","WhatsApp autorizado"],["marketing","Marketing autorizado"],["none","Sin consentimiento"],["revoked","Revocado"]].map(function (item) { return '<button type="button" data-contacts-filter="' + item[0] + '" class="' + (consent === item[0] ? 'is-active' : '') + '">' + item[1] + '</button>'; }).join('') + '</div></section><div data-contact-detail></div><section class="contacts-list"></section><p role="alert" class="ticket-status is-error" data-admin-page-status hidden></p>';
+          list = root.querySelector(".contacts-list");
+          bind();
+        }
+        root.querySelector("[data-admin-page-status]").hidden = true;
+        root.querySelector("[data-contact-detail]").replaceChildren();
+        root.querySelectorAll("[data-contacts-filter]").forEach(button => {
+          button.classList.toggle("is-active", button.dataset.contactsFilter === consent);
+        });
+        root.querySelector(".admin-inline-actions a").href = "/api/admin/contactos/export?consent=" + encodeURIComponent(consent);
+        list.innerHTML = (items.length ? items.map(function (contact) { return '<button type="button" class="contact-row" data-contact-id="' + Number(contact.id) + '"><span><strong>' + escapeHtml(contact.full_name) + '</strong><small>' + escapeHtml(contact.initial_source) + ' · ' + escapeHtml(contact.last_purchase_at || contact.updated_at) + '</small></span><span>' + escapeHtml(contact.email || '—') + '<small>' + escapeHtml(contact.phone || '—') + '</small></span><span class="contact-consent ' + consentClass(contact.email_marketing) + '">Email · ' + consentLabel(contact.email_marketing) + '</span><span class="contact-consent ' + consentClass(contact.whatsapp_marketing) + '">WhatsApp · ' + consentLabel(contact.whatsapp_marketing) + '</span><span>' + Number(contact.order_count || 0) + (Number(contact.order_count) === 1 ? ' pedido' : ' pedidos') + '</span></button>'; }).join('') : '<div class="admin-empty"><strong>No hay contactos todavía.</strong><span>Los pedidos pagados y formularios válidos se sincronizarán aquí.</span></div>');
       }
-      function load() { return request(api + "/admin/contactos?" + new URLSearchParams({ consent: consent, q: query }).toString()).then(function (data) { render(data.contacts || []); }); }
-      function detail(id) { return request(api + "/admin/contactos/" + id).then(function (data) { var c = data.contact; var rows = (data.orders || []).map(function (o) { return '<li>' + escapeHtml(o.event_title || 'Evento') + ' · ' + Number(o.ticket_quantity || 0) + ' entradas · ' + formatMoney(o.total_cents) + '</li>'; }).join('') || '<li>Sin compras</li>'; var consents = (data.consents || []).map(function (item) { return '<li>' + escapeHtml(item.channel) + ' · ' + escapeHtml(item.status) + ' · ' + escapeHtml(item.created_at) + '</li>'; }).join('') || '<li>Sin información</li>'; root.querySelector("[data-contact-detail]").innerHTML = '<section class="contact-detail"><span class="ticket-eyebrow">Ficha de contacto</span><h2>' + escapeHtml(c.full_name) + '</h2><div class="contact-detail-grid"><article><h3>Contacto</h3><p>' + escapeHtml(c.email || 'Sin email') + '<br>' + escapeHtml(c.phone || 'Sin teléfono') + '</p></article><article><h3>Actividad</h3><ul>' + rows + '</ul></article><article><h3>Consentimientos</h3><ul>' + consents + '</ul><button class="contact-action" data-contact-revoke="email" data-contact-id="' + Number(c.id) + '">Revocar email</button> <button class="contact-action" data-contact-revoke="whatsapp" data-contact-id="' + Number(c.id) + '">Revocar WhatsApp</button></article></div></section>'; }); }
+      async function load() {
+        clearTimeout(searchTimer);
+        var version = ++contactRequest;
+        var params = new URLSearchParams({ consent: consent, q: query.trim() });
+        var data = await request(api + "/admin/contactos?" + params.toString());
+        if (version === contactRequest) render(data.contacts || []);
+      }
+      async function detail(id) {
+        clearTimeout(searchTimer);
+        var version = ++contactRequest;
+        var data = await request(api + "/admin/contactos/" + id);
+        if (version !== contactRequest) return;
+        var c = data.contact;
+        var rows = (data.orders || []).map(function (o) { return '<li>' + escapeHtml(o.event_title || 'Evento') + ' · ' + Number(o.ticket_quantity || 0) + ' entradas · ' + formatMoney(o.total_cents) + '</li>'; }).join('') || '<li>Sin compras</li>';
+        var consents = (data.consents || []).map(function (item) { return '<li>' + escapeHtml(item.channel) + ' · ' + escapeHtml(item.status) + ' · ' + escapeHtml(item.created_at) + '</li>'; }).join('') || '<li>Sin información</li>';
+        root.querySelector("[data-contact-detail]").innerHTML = '<section class="contact-detail"><button type="button" class="text-action" data-contact-close>Cerrar ficha</button><span class="ticket-eyebrow">Ficha de contacto</span><h2>' + escapeHtml(c.full_name) + '</h2><div class="contact-detail-grid"><article><h3>Contacto</h3><p>' + escapeHtml(c.email || 'Sin email') + '<br>' + escapeHtml(c.phone || 'Sin teléfono') + '</p></article><article><h3>Actividad</h3><ul>' + rows + '</ul></article><article><h3>Consentimientos</h3><ul>' + consents + '</ul><button class="contact-action" data-contact-revoke="email" data-contact-id="' + Number(c.id) + '">Revocar email</button> <button class="contact-action" data-contact-revoke="whatsapp" data-contact-id="' + Number(c.id) + '">Revocar WhatsApp</button></article></div></section>';
+        var close = root.querySelector("[data-contact-close]");
+        close.onclick = function () {
+          root.querySelector("[data-contact-detail]").replaceChildren();
+          root.querySelector('.contact-row[data-contact-id="'+Number(id)+'"]')?.focus();
+        };
+        close.focus();
+        bindContactActions();
+      }
       function bind() {
-        var search = root.querySelector("[data-contacts-search]"); search.addEventListener("input", function () { query = search.value.trim(); load().catch(function (error) { renderPageError(error.message); }); });
-        root.querySelectorAll("[data-contacts-filter]").forEach(function (button) { button.addEventListener("click", function () { consent = button.dataset.contactsFilter; load().catch(function (error) { renderPageError(error.message); }); }); });
-        root.querySelectorAll("[data-contact-id]").forEach(function (button) { button.addEventListener("click", function () { detail(button.dataset.contactId).catch(function (error) { renderPageError(error.message); }); }); });
-        var backfill = root.querySelector("[data-contacts-backfill]"); if (backfill) backfill.addEventListener("click", function () { if (!window.confirm("Importará pedidos pagados y formularios existentes sin conceder consentimiento comercial. ¿Continuar?")) return; backfill.disabled = true; jsonRequest(api + "/admin/contactos/backfill", "POST", {}).then(load).catch(function (error) { renderPageError(error.message); }).finally(function () { backfill.disabled = false; }); });
-        root.querySelectorAll("[data-contact-revoke]").forEach(function (button) { button.addEventListener("click", function () { if (!window.confirm("Se revocará este canal de marketing. Los pedidos no se borrarán.")) return; jsonRequest(api + "/admin/contactos/" + button.dataset.contactId + "/" + button.dataset.contactRevoke + "/revocar", "POST", {}).then(function () { return detail(button.dataset.contactId); }).catch(function (error) { renderPageError(error.message); }); }); });
+        var search = root.querySelector("[data-contacts-search]");
+        search.addEventListener("input", function () {
+          query = search.value;
+          contactRequest++;
+          clearTimeout(searchTimer);
+          searchTimer = setTimeout(() => load().catch(contactsError), 220);
+        });
+        root.querySelectorAll("[data-contacts-filter]").forEach(function (button) { button.addEventListener("click", function () { consent = button.dataset.contactsFilter; load().catch(contactsError); }); });
+        root.querySelector(".contacts-list").addEventListener("click", event => {
+          var button = event.target.closest("[data-contact-id]");
+          if (button) detail(button.dataset.contactId).catch(contactsError);
+        });
+        var backfill = root.querySelector("[data-contacts-backfill]"); if (backfill) backfill.addEventListener("click", function () { if (!window.confirm("Importará pedidos pagados y formularios existentes sin conceder consentimiento comercial. ¿Continuar?")) return; backfill.disabled = true; jsonRequest(api + "/admin/contactos/backfill", "POST", {}).then(load).catch(contactsError).finally(function () { backfill.disabled = false; }); });
       }
-      load().catch(function (error) { renderPageError(error.message); });
+      function bindContactActions() {
+        root.querySelectorAll("[data-contact-revoke]").forEach(button => {
+          button.onclick = async function () {
+            var id = button.dataset.contactId, channel = button.dataset.contactRevoke;
+            if (!window.confirm("¿Revocar el consentimiento de marketing por " + (channel === "email" ? "correo" : "WhatsApp") + "? Los pedidos se conservarán.")) return;
+            button.disabled = true;
+            try {
+              await jsonRequest(api + "/admin/contactos/" + id + "/" + channel + "/revocar", "POST", {});
+              if (button.isConnected) await load();
+            } catch (error) { contactsError(error); }
+            finally { button.disabled = false; }
+          };
+        });
+      }
+      load().catch(contactsError);
     });
   }
 
   function initAdminChrome() {
-    if (!document.querySelector("[data-admin-nav]") || document.querySelector("[data-admin-dashboard], [data-admin-calendar]")) return;
+    // Las demás secciones ya crean la navegación al cargar su sesión.
+    if (!document.querySelector("[data-archive-admin], .admin-access-workspace")) return;
     requireSession(function () { /* The scanner shares the authenticated administrative shell. */ });
   }
 
