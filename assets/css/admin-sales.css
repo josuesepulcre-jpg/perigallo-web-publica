@@ -1,125 +1,257 @@
-/* Vista de ventas por evento. */
-[data-admin-sales-page] {container-type:inline-size}
-body.admin-backoffice-page [data-admin-sales-page] .admin-page-heading {
-  margin-bottom:16px;padding-bottom:18px;align-items:center;gap:14px
+/* Superficie clara de trabajo. Los diálogos conservan el tema de administración. */
+body.sales-page .admin-app-shell {background:#f5f6f3}
+body.sales-page .admin-workspace {
+  --ink:#172e29;--sub:#5e6d69;--pine:#135c4c;--rule:#dfe5e1;--sage:#e6f3ed;
+  --shadow:0 2px 6px #19332c06,0 1px 2px #19332c05;
+  width:100%;max-width:1780px;padding:clamp(22px,2.4vw,44px);
+  font-size:14px;font-variant-numeric:tabular-nums;
 }
-body.admin-backoffice-page [data-admin-sales-page] .admin-page-heading h1 {font-size:clamp(2rem,3.4cqw,3rem)}
-body.admin-backoffice-page [data-admin-sales-page] :is(.admin-sales-actions,.admin-order-toolbar) .ticket-btn {
-  padding:10px 14px;min-height:42px;letter-spacing:normal;white-space:normal
+.sales-page :is(.sales-top,.sales-event,.sales-overview,.sales-filters,.sales-desk) {color:var(--ink)}
+.sales-page [data-admin-sales-page] [hidden] {display:none!important}
+.sales-page :is(.sales-top,.sales-event,.sales-overview,.sales-filters,.sales-desk) :focus-visible {outline:3px solid #469a86;outline-offset:2px}
+.sales-page :is(.sales-top,.sales-event,.sales-filters,.sales-desk) :is(button,summary) {
+  font:inherit;letter-spacing:normal;text-transform:none;cursor:pointer
 }
-[data-admin-sales-page] :is(.admin-sales-actions,.admin-order-toolbar) .ticket-btn::after {display:none}
+.sales-page [data-icon],.sale-chevron {display:inline-flex;flex:none}
+.sales-top,.sales-actions,.sales-event,.sales-btn,.sales-event label,.sales-filters,.sales-quick,.sales-query,.sale-profile,.sale-contact,.sale-party,.sale-party>div,.sale-buyer {display:flex;align-items:center}
+.sales-top {justify-content:space-between;gap:14px;flex-wrap:wrap}
+body.sales-page .sales-top h1 {font-size:clamp(28px,2.25vw,40px);font-weight:550;line-height:1.15;letter-spacing:-.045em;color:var(--ink);margin:0}
+.sales-actions,.sales-event {gap:9px}
+.sales-page .sales-btn,.sales-more>summary {
+  box-sizing:border-box;min-height:41px;justify-content:center;gap:8px;
+  padding:0 14px;font-size:13px;font-weight:550;
+  border:1px solid #d5ded8;border-radius:9px;background:#fff;color:var(--ink);box-shadow:var(--shadow)
+}
+.sales-page .sales-btn:hover,.sales-more>summary:hover,.sales-more[open] summary,.sales-page .sales-btn.is-custom {background:var(--sage);border-color:#9cbeae;color:var(--pine)}
+.sales-page .sales-btn.sales-primary {background:var(--pine);color:white;border-color:var(--pine)}
+.sales-page .sales-btn.sales-primary:hover {background:#0b4539}
+.sales-page .sales-btn:disabled {opacity:.55;cursor:default}
+.sales-more {position:relative}
+.sales-more>summary,.sales-event .sales-btn {width:41px;padding:0;list-style:none}
+.sales-more>summary::-webkit-details-marker {display:none}
+.sales-more>div {position:absolute;z-index:5;top:calc(100% + 6px);right:0;width:235px;display:grid;padding:6px;border-radius:12px;background:white;border:1px solid var(--rule);box-shadow:0 12px 35px #0e372727}
+.sales-more>div :is(button,a) {padding:12px;border:0;border-radius:7px;text-align:left;background:none;color:var(--ink);text-decoration:none}
+.sales-more>div :is(button,a):hover {background:var(--sage)}
+.sales-event {margin:14px 0 22px}
+.sales-event-name {display:none}
+.sales-event label {min-width:0;gap:9px;color:var(--pine)}
+body.sales-page .sales-event select {
+  color:var(--pine);background:none;border:0;min-width:0;max-width:100%;
+  font-size:16px;letter-spacing:-.02em;padding:3px 4px 3px 0;font-weight:500;cursor:pointer;color-scheme:light
+}
+body.sales-page :is(.sales-event,.sales-filters) option {background:white;color:var(--ink)}
+.sales-event .sales-btn {min-height:32px;width:32px;background:transparent;box-shadow:none;border:0;color:var(--sub)}
 .sales-jump {display:none}
-.sales-filters {scroll-margin-top:78px}
-[data-admin-sales-page] .admin-order-toolbar:has([data-open-sheets]) {display:flex;align-items:end}
-[data-admin-sales-page] .admin-page-heading p,[data-admin-sales-page] .admin-sales-event-context {display:none}
-[data-admin-sales-page] .admin-sales-summary[hidden],.sale-info[hidden] {display:none}
-[data-admin-sales-page] .admin-sales-summary {
-  grid-template-columns:repeat(4,minmax(0,1fr))!important;
-  margin-bottom:22px;
+.sales-overview {display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin:0 0 13px}
+.sales-overview>article,.sales-list,.sales-side {
+  background:white;border:1px solid var(--rule);border-radius:15px;box-shadow:var(--shadow);min-width:0
 }
-.sales-totals,.sales-breakdown,.sales-breakdown>div {grid-column:1/-1}
-.sales-totals,.sales-breakdown>div {display:grid;grid-template-columns:repeat(3,minmax(0,1fr))}
-.sales-breakdown>div {grid-template-columns:repeat(4,minmax(0,1fr))}
-[data-admin-sales-page] .admin-sales-summary article {
-  min-height:0;gap:6px;min-width:0;padding:14px 18px;
-  border:0;border-right:1px solid var(--pg-border)
+.sales-overview article {display:grid;align-content:center;position:relative;gap:6px;padding:18px 20px}
+.sales-overview article>svg {position:absolute;top:15px;right:15px;padding:8px;box-sizing:content-box;background:#edf0f6;color:#556680;border-radius:11px;width:20px;height:20px}
+.sales-overview article:first-child>svg {background:#eeefe8;color:#60694a}
+.sales-overview article:nth-child(3)>svg {background:#dff5e9;color:#177251}
+.sales-overview article:nth-child(4)>svg {background:#fff0d9;color:#a35c14}
+.sales-overview article>span {font-size:13px;color:var(--sub);padding-right:36px;font-weight:500}
+.sales-overview article>strong {font-size:clamp(22px,1.8vw,32px);font-weight:550;letter-spacing:-.04em;line-height:1.2}
+.sales-overview article:nth-child(3)>strong {color:#116e51}
+.sales-overview article:nth-child(4)>strong {color:#a25410}
+.sales-overview article>small {font-size:12px;color:var(--sub)}
+.sales-breakdown {grid-column:1/-1}
+.sales-breakdown summary {cursor:pointer;color:var(--pine);font-size:13px;width:fit-content;margin-left:auto}
+.sales-breakdown>div {display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));margin-top:10px;background:white;border:1px solid var(--rule);border-radius:12px}
+.sales-breakdown article strong {font-size:19px}
+.sales-filters {flex-wrap:wrap;gap:10px;scroll-margin-top:85px}
+.sales-quick {margin-right:auto;gap:4px;padding-block:4px}
+.sales-quick button {border:0;background:transparent;border-radius:9px;padding:10px 12px;color:var(--sub);white-space:nowrap}
+.sales-quick button span {margin-left:4px;font-size:12px;padding:2px 6px;border-radius:6px;background:#e6ebe7}
+.sales-quick button:hover {background:#e8eee8}
+.sales-quick button[aria-pressed=true] {background:#193b33;color:white}
+.sales-quick button[aria-pressed=true] span {background:#ffffff29;color:white}
+.sales-query {gap:9px;color:var(--sub);padding:0 12px;min-width:0;border:1px solid #d4ddd7;background:white;border-radius:9px;min-height:41px}
+.sales-query:focus-within {border-color:var(--pine);box-shadow:0 0 0 2px #24735930}
+body.sales-page .sales-query input {background:none;border:0;padding:0;outline:none;color:var(--ink);width:230px;min-width:0;font-size:14px;color-scheme:light}
+body.sales-page .sales-query input::placeholder {color:#687571}
+#sales-extra {display:grid;grid-template-columns:repeat(3,minmax(0,1fr)) auto;gap:10px;align-items:end;width:100%;margin-bottom:5px}
+#sales-extra label {display:grid;min-width:0;gap:6px;font-size:12px;color:var(--sub)}
+body.sales-page #sales-extra select {color-scheme:light;background:white;color:var(--ink);border:1px solid var(--rule);border-radius:8px;padding:10px;font-size:14px;min-width:0;width:100%;height:41px}
+.sales-page .admin-orders-status {color:var(--sub);font-size:13px;line-height:1.45;margin:10px 0}
+.sales-desk {display:grid;align-items:start;gap:18px;grid-template-columns:minmax(0,1fr)}
+.sales-empty {padding:46px 16px;color:var(--sub);text-align:center}
+.sale-columns,.sale-select {
+  display:grid;width:100%;align-items:center;text-align:left;
+  grid-template-columns:minmax(0,1.7fr) minmax(0,.82fr) minmax(0,.93fr) minmax(0,.86fr) 16px;
+  column-gap:12px;padding:14px 18px;line-height:1.4
 }
-[data-admin-sales-page] .admin-sales-summary article:last-child {border-right:0}
-[data-admin-sales-page] .admin-sales-summary span,.sales-filters label {
-  font-size:.72rem;letter-spacing:.03em;text-transform:none;color:var(--pg-gold-l);font-weight:500;
+.sale-columns {font-size:12px;font-weight:550;color:var(--sub);background:#fafbf9;border-radius:15px 15px 0 0}
+.sale-columns span:last-child,.sale-money {text-align:right}
+.sale-row:last-child,.sale-row:last-child .sale-select {border-radius:0 0 15px 15px}
+.sales-page .sale-select {background:transparent;border:0;border-top:1px solid #e8ece8;position:relative;line-height:1.4;color:var(--ink);overflow-wrap:anywhere}
+.sale-select:hover {background:#f4f8f6}
+.sale-select[aria-expanded=true] {background:var(--sage);box-shadow:inset 4px 0 var(--pine)}
+.sale-select .sale-chevron {color:#87938f}
+.sale-select[aria-expanded=true] .sale-chevron {color:var(--pine)}
+.sale-buyer,.sale-profile {gap:12px;min-width:0}
+.sale-buyer>span {min-width:0}
+.sale-select strong {font-size:14px;font-weight:550;letter-spacing:-.015em}
+.sale-select small,.sale-info small {display:block;font-size:12px;color:var(--sub);margin-top:3px;line-height:1.45}
+.sale-avatar {display:inline-grid;flex:none;place-items:center;width:37px;height:37px;border-radius:50%;font-weight:550;font-size:13px;background:#e3e9f4;color:#405e87}
+.sale-row:nth-child(4n+2) .sale-avatar {background:#f4e6d9;color:#90502b}
+.sale-row:nth-child(4n+3) .sale-avatar {background:#ede6f5;color:#745095}
+.sale-row:nth-child(4n+4) .sale-avatar {background:#deeee5;color:#28644d}
+.sale-select[aria-expanded=true] .sale-avatar,.sale-info .sale-avatar {background:var(--pine);color:white}
+.sales-page .sale-state :is(.status-pill,.reservation-badge) {
+  display:inline-flex;align-items:center;gap:6px;max-width:100%;padding:5px 9px;border:0;border-radius:8px;
+  font:500 12px/1.35 var(--body-font);text-transform:none;letter-spacing:0;white-space:normal;
+  background:#edf0ef;color:#525d59
 }
-[data-admin-sales-page] .admin-sales-summary strong {font-size:clamp(1.25rem,2cqw,1.65rem);font-variant-numeric:tabular-nums}
-[data-admin-sales-page] .admin-sales-summary small {font-size:.73rem}
-.sales-breakdown {border-top:1px solid var(--pg-border)}
-.sales-breakdown summary {padding:11px 18px;cursor:pointer;color:var(--pg-gold-l);font-size:.8rem}
-.sales-breakdown summary:hover,.sale-toggle:hover {color:var(--pg-cream)}
-.sales-filters {display:grid;grid-template-columns:1.55fr 1fr 1fr 1fr auto;align-items:end;gap:12px;margin-bottom:12px}
-.sales-filters label {display:grid;gap:7px;min-width:0}
-.sales-filters :is(input,select,button) {
-  box-sizing:border-box;min-width:0;width:100%;height:42px;padding:0 10px;
-  font:inherit;font-size:.84rem;letter-spacing:normal;color:var(--pg-cream);
-  background:var(--pg-surface);border:1px solid var(--pg-border);color-scheme:dark;
+.sale-state :is(.status-pill,.reservation-badge)::before {content:"";width:6px;height:6px;flex:none;border-radius:50%;background:currentColor}
+.sales-page .sale-state[data-kind=paid]>span {background:#dff4e8;color:#166745}
+.sales-page .sale-state[data-kind=invited]>span {background:#eee7fa;color:#674598}
+.sales-page .sale-state[data-kind=pending]>span {background:#ffefd2;color:#8f4c08}
+.sales-page .sale-state[data-kind=partial]>span {background:#e2eefc;color:#265689}
+.sale-money strong {font-size:15px}
+.sale-money small {color:#945413}
+.sale-notices {grid-column:1/-1;display:flex;flex-wrap:wrap;gap:8px;padding-left:49px}
+.sale-notices small,.sale-alert {color:#a53722}
+.sales-page .sale-notices .admin-order-cash-note {color:#635735!important;text-overflow:ellipsis;white-space:nowrap;overflow:hidden}
+.sales-side {position:sticky;top:15px;max-height:calc(100dvh - 30px);overflow:auto;overscroll-behavior:contain}
+.sale-info {padding:22px;overflow-wrap:anywhere}
+.sale-profile h2 {margin:0;color:var(--ink);font:550 21px/1.2 var(--body-font);letter-spacing:-.035em}
+.sale-profile .sale-avatar {width:48px;height:48px;font-size:17px}
+.sale-contact,.sale-party {margin-top:16px;gap:8px;flex-wrap:wrap}
+.sale-contact svg,.sale-party svg {color:var(--sub)}
+.sale-contact a {text-decoration:none;color:var(--pine)}
+.sale-contact a:hover {text-decoration:underline}
+.sale-contact small {width:100%;margin:0 0 0 26px}
+.sale-contact button {display:inline-flex;align-items:center;min-height:32px;padding:5px;color:var(--pine);background:none;border:0}
+.sale-party {border-top:1px solid var(--rule);padding-top:16px;margin-bottom:16px;justify-content:space-between}
+.sale-party>div {gap:8px;flex-wrap:wrap}
+.sale-party small {margin:0}
+.sale-info>.admin-order-cash-note,.sale-alert {background:#fff6e2;padding:10px;border-radius:8px;margin:10px 0;font-size:13px;color:#764913!important}
+.sale-alert {background:#ffede9;color:#992f23!important}
+.sale-ledger {background:#f4f7f5;border:1px solid #e1e9e3;border-radius:12px;padding:16px;margin:14px 0}
+.sale-ledger>div {display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:wrap;font-size:13px}
+.sale-ledger strong {font-weight:550;font-size:21px;letter-spacing:-.025em}
+.sale-ledger b {font-weight:550;color:#925413}
+.sale-ledger progress {display:block;width:100%;height:7px;border-radius:8px;overflow:hidden;appearance:none;border:0;background:#dce4df;margin:13px 0;accent-color:var(--pine)}
+.sale-ledger progress::-webkit-progress-bar {background:#dce4df}
+.sale-ledger progress::-webkit-progress-value {background:#238260}
+.sale-ledger .sales-btn {margin-top:16px;width:100%;font-weight:550}
+.sale-main-action .text-action,.sales-page .sale-info .admin-order-actions .text-action {
+  display:flex;align-items:center;justify-content:center;border:1px solid var(--rule);border-radius:8px;background:white;
+  min-height:40px;padding:8px 12px;font:500 13px/1.45 var(--body-font);letter-spacing:normal;white-space:normal;text-transform:none;color:var(--pine);cursor:pointer;text-decoration:none;text-align:center
 }
-.sales-filters button {background:none;cursor:pointer;color:var(--pg-gold-l);font-size:.8rem}
-.sales-filters button:disabled {color:var(--pg-muted);opacity:.65;cursor:default}
-.sales-filters button:enabled:hover,.sale-tools .text-action:hover {border-color:var(--pg-gold);background:rgba(207,187,136,.13)}
-:is(.sales-filters,.sale-row,.sales-breakdown) :focus-visible {outline:2px solid var(--pg-gold);outline-offset:3px}
-[data-admin-sales-page] [data-admin-orders-status] {font-size:.82rem;margin-bottom:10px}
-[data-admin-whatsapp-template-status] {margin-top:16px;line-height:1.6}
-.sale-row {
-  display:grid;grid-template-columns:minmax(0,1.6fr) minmax(0,.82fr) minmax(0,1fr) minmax(0,.82fr) auto;
-  align-items:center;gap:8px 18px;padding:15px 18px;
-  background:var(--pg-surface);border:1px solid var(--pg-border);border-top:0;
-  color:var(--pg-cream);font-size:.9rem;line-height:1.4;overflow-wrap:anywhere;
+.sale-main-action .text-action {width:100%;border-color:#abc5b9}
+.sale-main-action .text-action:hover,.sales-page .sale-info .admin-order-actions .text-action:hover {background:var(--sage)}
+.sale-extra {margin:16px 0;color:var(--sub)}
+.sale-extra summary {font-size:13px;padding:4px 0}
+.sale-extra small {margin-top:8px}
+.sale-extra .admin-order-delivery span {color:var(--sub)}
+.sale-extra .admin-order-delivery>span {display:block}
+.sale-extra .admin-order-delivery .is-error,.sale-extra .admin-order-delivery .admin-delivery-error {color:#a53722}
+.sale-extra .admin-order-delivery .is-success {color:var(--pine)}
+.sales-page .sale-info .admin-order-actions {display:flex;justify-content:start;padding-top:14px;gap:10px;border-top:1px solid var(--rule)}
+.sales-page .sale-info .admin-order-actions:empty {display:none}
+.sales-page .sale-info .admin-order-actions .text-action {flex:1 1 125px}
+.sales-page .sale-info .admin-order-actions :is([data-reservation-cancel],[data-order-action=cancel],.danger) {color:#a43125;border-color:transparent}
+.sales-page .sale-info .admin-order-actions :is([data-reservation-cancel],[data-order-action=cancel],.danger):hover {background:#fff0ea}
+.sales-page .admin-sales-exports {margin:18px 0;border-color:var(--rule);padding-top:0}
+.sales-page .admin-sales-exports>summary {color:var(--pine)}
+.sales-page .admin-attendee-export {background:var(--pg-surface);border-radius:12px}
+.sales-list .reservation-table-wrap {background:var(--pg-surface);color:var(--pg-cream);border-radius:12px}
+@media(min-width:940px){
+  .sales-desk:has(.sales-side:not([hidden])) {grid-template-columns:minmax(0,1fr) clamp(340px,25vw,410px)}
 }
-.sale-row:hover,.sale-row:focus-within {background:color-mix(in srgb,var(--pg-surface),white 3%)}
-.sale-row:has(.sale-toggle[aria-expanded=true]) {box-shadow:inset 3px 0 var(--pg-gold)}
-.sale-row>div,.sale-info>div {min-width:0}
-.sale-row strong {font-size:.92rem;font-weight:550}
-.sale-row small {display:block;color:var(--pg-muted);font-size:.77rem;line-height:1.45;margin-top:3px}
-.sale-buyer small,.sale-money {font-variant-numeric:tabular-nums}
-.sale-reference {display:inline-block;margin-left:5px;color:var(--pg-muted)}
-.sale-money {text-align:right}
-.sale-money strong {font-size:1rem}
-.sale-money .sale-due {color:#ebc77f;font-weight:550}
-.sale-state :is(.reservation-badge,.status-pill) {
-  display:inline-flex;align-items:center;gap:7px;font:500 .78rem/1.35 var(--body-font,Geist,Arial,sans-serif);
-  padding:0;border:0;text-transform:none;letter-spacing:normal;white-space:normal;
+@media(max-width:1450px) {
+  .sale-columns,.sale-select {padding:13px 12px;column-gap:8px;grid-template-columns:minmax(0,1.65fr) minmax(0,.88fr) minmax(0,1fr) minmax(0,.94fr) 14px}
+  .sale-info {padding:17px}
+  .sale-buyer {gap:8px}
+  .sale-notices {padding-left:45px}
+  .sales-overview article {padding:16px}
 }
-.sale-state :is(.reservation-badge,.status-pill)::before {
-  content:"";height:7px;width:7px;flex:none;border-radius:50%;background:currentColor
+@media(min-width:1180px) and (max-width:1300px){
+  .sale-buyer .sale-avatar {display:none}
+  .sale-notices {padding-left:0}
+  .sales-page .sale-state>span {padding:5px;font-size:11px}
 }
-.sale-state :is([data-state=pending],.status-pending,.status-door_pending) {color:#ebc77f}
-.sale-state :is([data-state=paid],.status-paid) {color:#a7d7b6}
-.sale-state [data-state=partial] {color:#a8cded}
-.sale-tools {display:flex;align-items:center;justify-content:end;gap:10px}
-.sale-tools .text-action,.sale-toggle,[data-admin-sales-page] .sale-info .text-action {
-  display:inline-flex;align-items:center;justify-content:center;min-height:38px;cursor:pointer;
-  font:500 .8rem/1.3 var(--body-font,Geist,Arial,sans-serif);text-transform:none;
-  letter-spacing:normal;white-space:normal;text-align:center;text-decoration:none;
+@media(max-width:1179px) {
+
+  .sale-select {scroll-margin-top:8px}
+  .sales-overview article>svg {display:none}
+  .sales-overview article>span {padding:0}
+  .sales-quick {width:100%}
+  .sales-query {flex:1}
+  body.sales-page .sales-query input {width:100%}
 }
-.sale-tools .text-action {min-width:155px;border:1px solid #82795e;color:var(--pg-gold-l);padding:0 10px}
-.sale-toggle {background:none;border:0;color:var(--pg-muted);gap:10px;padding:0 5px}
-.sale-toggle::after {content:"";width:6px;height:6px;border:solid currentColor;border-width:0 1.5px 1.5px 0;transform:translateY(-2px) rotate(45deg)}
-.sale-toggle[aria-expanded=true]::after {transform:translateY(2px) rotate(225deg)}
-.sale-info,.sale-notices {grid-column:1/-1}
-.sale-info {display:grid;grid-template-columns:1.3fr 1fr 1fr;gap:12px 20px;border-top:1px solid var(--pg-border);margin-top:5px;padding-top:10px}
-.sale-info small {display:grid}
-.sale-info small.admin-order-delivery {display:flex;flex-direction:column}
-.sale-info small strong {font-size:inherit}
-.sale-notices {display:flex;gap:6px 16px;flex-wrap:wrap}
-.sale-notices small {color:#ffb6a8;margin:0}
-[data-admin-sales-page] .sale-info .admin-order-actions {padding-top:8px;justify-content:start;gap:4px 20px}
-[data-admin-sales-page] .sale-info :is([data-reservation-cancel],[data-order-action=cancel]) {color:#f2ada1;margin-left:auto}
-@container (max-width:980px) {
-  .sales-filters {grid-template-columns:repeat(3,minmax(0,1fr)) auto}
-  .sales-query {grid-column:1/-1}
-  .sale-row {grid-template-columns:1.5fr .85fr 1fr .85fr auto;gap:6px 12px;padding:12px}
-  .sale-tools {flex-direction:column;gap:0}
-  .sale-tools .text-action {min-width:0}
-  .sale-info {grid-template-columns:1fr 1fr}
+@media(min-width:940px) and (max-width:1179px) {
+  .sales-desk:has(.sales-side:not([hidden])) {grid-template-columns:minmax(0,1fr) clamp(302px,32vw,340px);gap:12px}
+  .sales-page .sales-top h1 {font-size:27px}
+  .sale-info {padding:15px}
+  .sale-info .sale-avatar {width:40px;height:40px;font-size:15px}
+  .sales-page .sale-info .admin-order-actions .text-action {padding:7px;flex:auto;font-size:12px}
+  .sale-ledger {padding:12px}
+  .sales-overview article {padding:13px 10px;align-content:start}
+  .sales-overview article>strong {font-size:20px}
+  .sales-overview article>small {font-size:11px}
+  .sales-quick {justify-content:start}
 }
-@container (max-width:760px) {
-  .sales-filters {grid-template-columns:1fr 1fr;gap:10px}
-  [data-admin-sales-page] .admin-order-toolbar>label {flex-basis:100%}
-  [data-admin-sales-page] .admin-order-toolbar:has([data-open-sheets]) {gap:8px;align-items:center}
-  [data-admin-sales-page] .admin-sales-actions {width:100%;display:grid;grid-template-columns:1fr 1fr;gap:8px}
-  [data-admin-sales-page] .admin-sales-actions a {grid-column:1/-1;grid-row:2}
-  body.admin-backoffice-page [data-admin-sales-page] :is(.admin-sales-actions,.admin-order-toolbar) .ticket-btn {padding:8px;font-size:.76rem}
-  .sales-jump {display:inline-flex;align-items:center;min-height:42px;color:var(--pg-gold-l);font-size:.77rem;margin-left:auto}
-  [data-admin-sales-page] .admin-sales-summary .reservation-attendance span {min-height:0}
-  [data-admin-sales-page] .admin-sales-summary {margin-bottom:14px}
-  .sales-filters :is(input,select) {font-size:1rem}
-  [data-admin-sales-page] .admin-sales-summary,.sales-breakdown>div,.admin-sales-summary .reservation-attendance {grid-template-columns:repeat(2,minmax(0,1fr))!important}
-  [data-admin-sales-page] .admin-sales-summary article {padding:10px;border-bottom:1px solid var(--pg-border)}
-  [data-admin-sales-page] .admin-sales-summary .sales-totals article {padding:10px 6px}
-  [data-admin-sales-page] .admin-sales-summary .sales-totals strong {font-size:clamp(.94rem,4cqw,1.2rem)}
-  .sales-totals small {display:none}
-  .sale-row {grid-template-columns:minmax(0,1.4fr) minmax(0,1fr);gap:12px}
-  .sale-places,.sale-reference {display:inline-block;margin-left:5px;color:var(--pg-muted)}
-.sale-money {text-align:right}
-  .sale-tools {grid-column:1/-1;flex-direction:row;justify-content:space-between;gap:10px}
-  .sale-tools .text-action,.sale-toggle {min-height:42px}
-  .sale-info {grid-template-columns:minmax(0,1fr)}
-  [data-admin-sales-page] .sale-info :is([data-reservation-cancel],[data-order-action=cancel]) {margin-left:0}
+@media(max-width:939px) {
+  .sale-select[aria-expanded=true] .sale-chevron {transform:rotate(90deg)}
+  .sale-info {background:#fbfcfb;border-left:4px solid var(--pine)}
+  .sale-info .sale-avatar,.sale-info .sale-profile h2,.sale-info .sale-party,
+  .sale-select[aria-expanded=true] .sale-notices {display:none}
+  .sale-info .sale-contact {margin:5px 0 10px}
+  .sale-select[aria-expanded=true] .sale-buyer small {display:none}
+
+  .sales-overview {grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+  .sales-overview article>small {font-size:11px}
+  .sales-quick {justify-content:space-between;gap:2px}
+  .sales-quick button {padding:10px 6px;font-size:13px}
+  #sales-extra {grid-template-columns:repeat(2,minmax(0,1fr))}
+  .sales-actions {flex-wrap:wrap}
+}
+@media(max-width:760px) {
+  body.sales-page .admin-workspace {padding:18px 12px 32px}
+  .sales-page .sales-top h1 {display:none}
+  .sales-actions {width:100%;gap:6px}
+  .sales-actions .sales-btn {padding:0 9px;font-size:12px;line-height:1.3}
+  .sales-actions>button {flex:1;min-width:0}
+  .sales-page .sales-actions .sales-btn {font-size:12px}
+  .sales-page .sales-query input::placeholder {font-size:13px}
+  body.sales-page:not(.admin-drawer-open) .admin-sidebar {box-shadow:none}
+  .sales-event {margin:14px 0;flex-wrap:wrap}
+  .sales-event label {flex:1;min-width:0;position:relative}
+  .sales-event-name {display:block;line-height:1.45;font-weight:550;overflow-wrap:anywhere}
+  .sales-event-name::after {content:" ▾"}
+  body.sales-page .sales-event select {position:absolute;inset:0;width:100%;height:100%;opacity:0}
+  .sales-event label:focus-within {outline:2px solid var(--pine);outline-offset:3px}
+  .sales-jump {display:block;color:var(--pine);font-size:12px}
+  .sale-select {scroll-margin-top:67px}
+  body.sales-page .sales-query input,body.sales-page #sales-extra select {font-size:16px}
+  .sales-overview article {padding:12px;gap:4px}
+  .sales-quick {display:grid;grid-template-columns:repeat(4,minmax(0,1fr));padding:0}
+  .sales-page .sales-quick button {display:grid;justify-items:center;gap:4px;font-size:12px;white-space:normal;padding:8px 1px}
+  .sales-quick button span {margin:0}
+  .sales-quick button[aria-pressed=true] span {color:white}
+  .sales-desk .sale-info {padding:14px}
+}
+@media(max-width:600px),(min-width:761px) and (max-width:850px),(min-width:940px) and (max-width:1179px) {
+  .sale-columns {display:none}
+  .sale-select {grid-template-columns:minmax(0,1fr) auto 15px;gap:6px 10px;padding:14px}
+  .sale-buyer {gap:10px}
+  .sale-places {grid-area:2/1/3/2;padding-left:47px;display:flex;gap:6px;flex-wrap:wrap;align-items:center}
+  .sale-places strong {font-size:12px}
+  .sale-places small {margin:0;font-size:11px}
+  .sale-money {grid-area:1/2;align-self:end}
+  .sale-state {grid-area:2/2;justify-self:end}
+  .sale-chevron {grid-area:1/3/3/4}
+  .sale-notices {padding-left:0}
+  .sale-row:first-of-type .sale-select {border-top:0;border-radius:15px 15px 0 0}
+  .sales-page .sale-state :is(.status-pill,.reservation-badge) {padding:3px 6px;font-size:11px;max-width:110px}
+}
+@media(max-width:380px) {
+  .sale-buyer .sale-avatar,.sales-actions>button [data-icon] {display:none}
+  .sale-places {padding-left:0}
+  .sales-page .sales-quick button {font-size:11px}
+  .sale-select {padding:12px 9px;gap:5px}
 }

@@ -64,17 +64,13 @@ function summary(orders,h,event){
  if(event?.slug==='hora-cero-2026'){
   var invited=sum(committedOrders,'invited_quantity');
   var invitedChildren=sum(committedOrders,'invited_child_quantity');
-  var attendance=[
-   ['Plazas comprometidas',seats,'Adultos y niños'],
-   ['Adultos',adults,(invited-invitedChildren)+' con invitación'],
+  cards.push(['Adultos',adults,(invited-invitedChildren)+' con invitación'],
    ['Menús infantiles',children,invitedChildren+' con invitación'],
-   ['Personas invitadas',invited,'Incluidas en el total']
-  ];
-  return '<div class="reservation-attendance">'+attendance.map(summaryCard).join('')+'</div><div class="sales-totals">'+cards.slice(0,3).map(summaryCard).join('')+'</div>'+summaryBreakdown(cards.slice(3));
+   ['Personas invitadas',invited,'Incluidas en el total']);
  }
  cards.unshift(['Plazas comprometidas',seats,breakdown]);
  var invites=active.filter(invitation).length;
- if(invites)cards.push(['Reservas de invitación',invites,'Sin importe a cobrar']);
+ if(invites&&event?.slug!=='hora-cero-2026')cards.push(['Reservas de invitación',invites,'Sin importe a cobrar']);
  return cards.slice(0,4).map(summaryCard).join('')+summaryBreakdown(cards.slice(4));
 }
 function whatsAppPhone(phone){
@@ -899,16 +895,23 @@ function init(options){
   }
   f.onsubmit=e=>{e.preventDefault();if(!f.reportValidity())return;var body=Object.fromEntries(new FormData(f));body.expected_revision=o.reservation_revision;if(kind==='links'){body.send_email=!!send?.checked;body.send_reminder=!!remind?.checked&&!remind.disabled;}if(kind==='refunds')body.confirmed=!!f.confirmed.checked;submit(f,'/'+o.id+'/'+kind,'POST',body,scope).catch(()=>{});};
  }
- async function open(id,edit=false){
+ async function open(id,edit=false,payButton=null){
   trigger=document.activeElement;
   try{
    var data=await read('/api/admin/reservations/'+id);
+   if(payButton&&(!payButton.isConnected||payButton.closest('[hidden]')))return;
    if(edit&&data.order.occupancy_status!=='cancelled'){
     await loadMeta();
     editForm(data);
     if(!activeLinks(data).length)modal.querySelector('.reservation-menu-section').scrollIntoView({block:'start'});
    }
-   else showDetail(data);
+   else {
+    showDetail(data);
+    // Always check the latest balance and outstanding requests before opening the form.
+    if(payButton&&!paymentUnderReview(data)&&!activeLinks(data).length){
+     modal.querySelector('[data-res-operation="payments"]')?.click();
+    }
+   }
   }catch(e){options.error(e.message);}
  }
  var openingCancellation=false;
@@ -922,8 +925,8 @@ function init(options){
    }).catch(err=>options.error(err.message)).finally(()=>{openingCancellation=cancel.disabled=false;});
    return;
   }
-  var b=e.target.closest('[data-reservation-open],[data-reservation-edit]');
-  if(b)open(Number(b.dataset.reservationOpen||b.dataset.reservationEdit),b.hasAttribute('data-reservation-edit'));
+  var b=e.target.closest('[data-reservation-open],[data-reservation-edit],[data-reservation-pay]');
+  if(b)open(Number(b.dataset.reservationOpen||b.dataset.reservationEdit||b.dataset.reservationPay),b.hasAttribute('data-reservation-edit'),b.hasAttribute('data-reservation-pay')?b:null);
  });
  entry?.addEventListener('click',async()=>{trigger=entry;entry.disabled=true;try{await loadMeta();editForm(null);}catch(e){options.error(e.message);}finally{entry.disabled=false;}});
  return {open};

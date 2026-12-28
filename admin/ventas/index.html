@@ -14,19 +14,33 @@
 <link rel="icon" href="/assets/icons/favicon-32.png?v=20261109-blanco-barras" type="image/png" sizes="32x32">
 <link rel="icon" href="/favicon.svg?v=20261109-blanco-barras" type="image/svg+xml" sizes="any">
 <link rel="apple-touch-icon" href="/apple-touch-icon.png?v=20261109-blanco-barras" sizes="180x180">
-<link rel="stylesheet" href="/assets/css/admin-sales.css?v=20261228-lista">
+<link rel="stylesheet" href="/assets/css/admin-sales.css?v=20261228-ficha">
 </head>
-<body data-whatsapp-delivery="manual" class="ticketing-page admin-backoffice-page">
+<body data-whatsapp-delivery="manual" class="ticketing-page admin-backoffice-page sales-page">
 <div class="admin-app-shell">
   <aside class="admin-sidebar" data-admin-nav></aside>
   <main class="admin-workspace" data-admin-sales-page>
     <p class="ticket-status is-error" data-admin-page-status hidden></p>
-    <header class="admin-page-heading admin-page-heading-compact"><div><span class="ticket-eyebrow">Gestión</span><h1>Reservas y <em>ventas</em></h1><p>Controla quién reserva, cuánto ha pagado y qué queda por cobrar en cada evento.</p></div><div class="admin-sales-actions"><a class="ticket-btn" href="/entradas/regala/" target="_blank" rel="noopener">Enlace de bono regalo</a><button type="button" class="ticket-btn primary" data-new-reservation>+ Nueva reserva</button><button type="button" class="ticket-btn" data-open-manual-order>Entrada manual</button></div></header>
-    <section class="admin-order-toolbar admin-discount-list-filters" aria-label="Seleccionar evento de ventas">
-      <label>Evento<select data-admin-sales-event aria-label="Evento de ventas" disabled><option value="">Selecciona un evento</option></select></label><button type="button" class="ticket-btn" data-refresh-sales>Actualizar</button>
-      <button type="button" class="ticket-btn primary" data-open-sheets disabled aria-haspopup="dialog">Hojas de resumen</button>
+    <header class="sales-top">
+      <h1>Reservas y ventas</h1>
+      <div class="sales-actions">
+        <button type="button" class="sales-btn" data-open-sheets disabled aria-haspopup="dialog"><span data-icon="file"></span>Hojas de resumen</button>
+        <button type="button" class="sales-btn sales-primary" data-new-reservation><span data-icon="plus"></span>Nueva reserva</button>
+        <details class="sales-more">
+          <summary class="sales-btn" aria-label="Otras opciones" title="Otras opciones"><span data-icon="more"></span></summary>
+          <div>
+            <button type="button" data-open-manual-order>Entrada manual</button>
+            <a href="/entradas/regala/" target="_blank" rel="noopener">Enlace de bono regalo ↗</a>
+            <a href="#listados-evento" data-sales-exports-link>Listados para cocina y puerta</a>
+          </div>
+        </details>
+      </div>
+    </header>
+    <div class="sales-event">
+      <label><span data-icon="calendar"></span><span class="sales-event-name" aria-hidden="true">Selecciona un evento</span><select data-admin-sales-event aria-label="Evento de ventas" disabled><option value="">Selecciona un evento</option></select></label>
+      <button type="button" class="sales-btn" data-refresh-sales title="Actualizar pedidos" aria-label="Actualizar pedidos"><span data-icon="refresh"></span></button>
       <a class="sales-jump" href="#filtros-ventas">Ir al listado ↓</a>
-    </section>
+    </div>
     <dialog class="reservation-dialog event-sheets" aria-labelledby="sheets-title" data-event-sheets>
       <div class="reservation-dialog-head">
         <div><span class="ticket-eyebrow" data-sheets-event></span><h2 id="sheets-title">Hojas de resumen</h2></div>
@@ -44,10 +58,17 @@
       <p class="admin-form-status" data-sheets-status role="status"></p>
       <div data-sheets-preview></div>
     </dialog>
-    <p class="admin-sales-event-context" data-sales-event-context></p>
-    <section class="admin-sales-summary" data-admin-sales-summary aria-label="Resumen de ventas del evento"></section>
+    <section class="sales-overview" data-admin-sales-summary hidden aria-label="Resumen de ventas del evento"></section>
     <section id="filtros-ventas" tabindex="-1" class="sales-filters" aria-label="Filtros de pedidos">
-      <label class="sales-query">Buscar pedido<input type="search" data-admin-sales-search placeholder="Nombre, teléfono, referencia o nota"></label>
+      <div class="sales-quick" role="group" aria-label="Accesos rápidos">
+        <button type="button" data-quick="">Activas <span></span></button>
+        <button type="button" data-quick="due">Por cobrar <span></span></button>
+        <button type="button" data-quick="paid">Pagadas <span></span></button>
+        <button type="button" data-quick="invited">Invitaciones <span></span></button>
+      </div>
+      <label class="sales-query"><span data-icon="search"></span><input type="search" data-admin-sales-search aria-label="Buscar pedido" placeholder="Nombre, teléfono o referencia"></label>
+      <button type="button" class="sales-btn" aria-expanded="false" aria-controls="sales-extra" data-sales-advanced><span data-icon="sliders"></span>Filtros</button>
+      <div id="sales-extra" hidden>
       <label>Vista<select data-admin-order-filter>
         <option value="open">Reservas y ventas</option>
         <option value="reservations">Reservas</option>
@@ -85,12 +106,16 @@
         <option value="name">Nombre del titular</option>
         <option value="seats">Más plazas</option>
       </select></label>
-      <button type="button" data-sales-clear>Limpiar filtros</button>
+      <button type="button" class="sales-btn" data-sales-clear>Limpiar filtros</button>
+      </div>
     </section>
     <p class="admin-orders-status" data-admin-orders-status aria-live="polite"></p>
-    <section class="admin-orders-list" data-admin-orders-list aria-live="polite"></section>
+    <div class="sales-desk">
+      <section class="sales-list" data-admin-orders-list aria-label="Listado de reservas y ventas"></section>
+      <aside class="sales-side" data-sales-side aria-label="Ficha seleccionada" hidden></aside>
+    </div>
     <p class="admin-orders-status" data-admin-whatsapp-template-status aria-live="polite"></p>
-    <details class="admin-sales-exports"><summary>Listados para cocina, puerta y cierre de caja</summary>
+    <details class="admin-sales-exports" id="listados-evento"><summary>Listados para cocina, puerta y cierre de caja</summary>
     <section class="admin-attendee-export" aria-labelledby="attendee-export-title">
       <div>
         <span class="ticket-eyebrow">Operativa de cocina</span>
@@ -176,8 +201,8 @@
   </main>
 </div>
 <script src="/assets/vendor/jspdf.umd.min.js?v=20260825-pdf-list-v1" defer></script>
-<script src="/assets/js/admin-reservations.js?v=20261228-lista" defer></script>
+<script src="/assets/js/admin-reservations.js?v=20261228-ficha" defer></script>
 <script src="/assets/js/admin-event-sheets.js?v=20261228-hojas" defer></script>
-<script src="/assets/js/admin-backoffice.js?v=20261228-lista" defer></script>
+<script src="/assets/js/admin-backoffice.js?v=20261228-ficha" defer></script>
 </body>
 </html>
