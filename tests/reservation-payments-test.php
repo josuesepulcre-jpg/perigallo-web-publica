@@ -14,6 +14,16 @@ function pay(array $r,string $amount,string $method='cash'):array{global $t;retu
 function callback(array $form,string $response='0000',?int $overrideAmount=null,bool $badSignature=false,array $overrides=[]):array{global $t;$gateway=new Redsys();$request=$gateway->decodeMerchantParameters($form['fields']['Ds_MerchantParameters']);$data=['DS_ORDER'=>$request['DS_MERCHANT_ORDER'],'DS_AMOUNT'=>(string)($overrideAmount??(int)$request['DS_MERCHANT_AMOUNT']),'DS_CURRENCY'=>'978','DS_MERCHANTCODE'=>'999008881','DS_TERMINAL'=>'001','DS_TRANSACTIONTYPE'=>'0','DS_RESPONSE'=>$response,'DS_AUTHORISATIONCODE'=>'QA-LOCAL'];$data=array_replace($data,$overrides);$encoded=$gateway->encodeMerchantParameters($data);return $t->processRedsysNotification(['Ds_MerchantParameters'=>$encoded,'Ds_SignatureVersion'=>'HMAC_SHA256_V1','Ds_Signature'=>$badSignature?'invalid':$gateway->sign($encoded,$data['DS_ORDER'])]);}
 function qaPaymentLink(array $r,string $amount):array{global $t;return $t->adminReservationLink((int)$r['order']['id'],['request_id'=>keyForTest(),'expected_revision'=>$r['order']['reservation_revision'],'amount_euros'=>$amount],'qa');}
 function activeTickets(int $id):int{global $p;return (int)$p->query('SELECT COUNT(*) FROM tickets t JOIN ticket_order_items i ON i.id=t.order_item_id WHERE i.order_id='.$id.' AND t.status="issued"')->fetchColumn();}
+if(($argv[1]??'')==='group-race'){
+    try {
+        $t->startReservationGroup($argv[2],['request_id'=>keyForTest(),'alias'=>'QA','amount_euros'=>'40']);
+        echo 'started';
+    } catch (RuntimeException $error) {
+        if ($error->getCode()!==409) throw $error;
+        echo 'conflict';
+    }
+    exit(0);
+}
 if(($argv[1]??'')==='retry-race'){
     echo json_encode($t->startReservationLink($argv[2]),JSON_THROW_ON_ERROR);
     exit(0);
@@ -326,3 +336,5 @@ rejected(fn()=>$t->startReservationLink($token),'expired checkout cannot restart
 callback($first);
 check($t->reservationPublicLink($token)['status'],'paid','signed approval after deadline still counts');
 echo "PASS same-link retries, parallel starts, gateway ambiguity, expiration and delayed approvals\n";
+
+require __DIR__.'/reservation-group-fixture.php';

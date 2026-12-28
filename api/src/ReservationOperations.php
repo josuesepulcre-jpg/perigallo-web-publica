@@ -9,6 +9,8 @@ use InvalidArgumentException;
 /** Additional operations on canonical ticket_orders. No second inventory or gateway. */
 trait ReservationOperations
 {
+    use ReservationGroupPayments;
+
     private ?bool $reservationSchema = null;
 
     private function reservationAudit(string $actor,string $action,int $id,array $context): void
@@ -300,12 +302,13 @@ trait ReservationOperations
             WHERE l.order_id=? ORDER BY l.id DESC');
         $q->execute([$id]);
         $links=$q->fetchAll();
+        $group=$this->reservationGroupDetail($id,$links);
         $withdrawn=$this->reservationWithdrawnCents($id);
         foreach($links as &$l){
             $l['reminder_ready']=in_array((int)$l['id'],$o['reminder_link_ids'],true);
             $l['reminder_at']=$l['reminder_due_utc']?date('d/m/Y H:i',strtotime($l['reminder_due_utc'].' UTC')):null;
             $l['withdrawn']=$l['status']==='processing'&&$l['cancellation_reason']!==null;
-            $l['url']=$l['withdrawn']?null:app_base_url().'/entradas/pago-reserva/?token='.rawurlencode($l['public_token']);
+            $l['url']=($l['withdrawn']||isset($l['payer_alias']))?null:app_base_url().'/entradas/pago-reserva/?token='.rawurlencode($l['public_token']);
             if($l['status']==='pending'&&$this->reservationLinkExpired($l))$l['status']='expired';
             $l['waiting_for_previous']=$withdrawn>0&&$l['status']==='pending';
         }
@@ -313,7 +316,10 @@ trait ReservationOperations
         $q=$this->pdo->prepare('SELECT action,actor,context_json,created_at FROM ticket_admin_audit_logs WHERE entity_type="ticket_order" AND entity_id=? ORDER BY id DESC LIMIT 50');$q->execute([$id]);
         $payments=$this->reservationPayments($id);
         $receiptStates=HoldedReservationReceipts::states($this->pdo,$id);
+        $aliases=[];
+        foreach($links as $link)if(isset($link['payer_alias'],$link['attempt_id']))$aliases[$link['attempt_id']]=$link['payer_alias'];
         foreach($payments as &$payment){
+            if(isset($payment['payment_attempt_id'],$aliases[$payment['payment_attempt_id']]))$payment['payer_alias']=$aliases[$payment['payment_attempt_id']];
             if(isset($receiptStates[$payment['id']]))$payment['holded_receipt_status']=$receiptStates[$payment['id']];
             $token=$this->reservationReceiptToken($o,$payment);
             if($token!==null)$payment['receipt_url']=app_base_url().'/entradas/justificante/#'.$token;
@@ -330,7 +336,7 @@ trait ReservationOperations
                 if($child)$o['invited_child_quantity']+=$quantity;
             }
         }
-        return ['order'=>$o,'items'=>$items,'attendees'=>$this->reservationAttendees($id),'payments'=>$payments,'links'=>$links,'history'=>$q->fetchAll(),'withdrawn_cents'=>$withdrawn,'processing_cents'=>$this->reservationHolds($id)];
+        return ['order'=>$o,'items'=>$items,'attendees'=>$this->reservationAttendees($id),'payments'=>$payments,'links'=>$links,'group'=>$group,'history'=>$q->fetchAll(),'withdrawn_cents'=>$withdrawn,'processing_cents'=>$this->reservationHolds($id)];
     }
 
     // A read-only capability for one ledger entry. A change of holder invalidates old links.
@@ -457,6 +463,7 @@ trait ReservationOperations
             HoldedReservationReceipts::refreshOrder($this->pdo,$id);
         }
         if(!empty($o['holded_document_id'])&&$f['refunded_cents']>0)$this->pdo->prepare('UPDATE ticket_orders SET holded_excluded=0,holded_status="requires_review",holded_last_error="Reserva con devolución registrada; revisar la rectificación fiscal antes de sincronizar." WHERE id=?')->execute([$id]);
+        if($paid||$terminal)$this->finishReservationGroup($id,$terminal);
         if(!$terminal&&$paid){$this->generateTicketsOnce($id,'issued',true);$this->pdo->prepare('UPDATE tickets t JOIN ticket_order_items i ON i.id=t.order_item_id SET t.status="issued",t.updated_at=NOW() WHERE i.order_id=? AND t.status="blocked"')->execute([$id]);}
         elseif(!$terminal)$this->pdo->prepare('UPDATE tickets t JOIN ticket_order_items i ON i.id=t.order_item_id SET t.status="blocked",t.updated_at=NOW() WHERE i.order_id=? AND t.status="issued"')->execute([$id]);
     }
@@ -485,6 +492,7 @@ trait ReservationOperations
             $this->pdo->prepare('INSERT INTO ticket_reservation_payments (order_id,kind,method,amount_cents,paid_at,reference,notes,actor,idempotency_key,request_hash,cash_purpose,created_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,NOW())')
                 ->execute([$id,$kind,$method,$amount,$when,$reference?:null,$notes?:null,$actor,$key,$hash,$purpose]);
             $cardPayment=(!$refund && $method==='card_present')?(int)$this->pdo->lastInsertId():null;
+            if($refund)$this->finishReservationGroup($id,true);
             $this->reservationCancelPendingLinks($id,'Saldo actualizado por una operación manual');
             $this->reservationSync($id,$cardPayment);
             $this->reservationAudit($actor,$refund?'reservation_refund_recorded':'reservation_payment_recorded',$id,['amount_cents'=>$amount,'method'=>$method,'cash_purpose'=>$purpose,'request_id'=>$key]);
@@ -616,7 +624,7 @@ trait ReservationOperations
             FROM ticket_reservation_links l JOIN ticket_orders o ON o.id=l.order_id WHERE l.public_token=?');
         $q->execute([$token]);
         $l=$q->fetch();
-        if(!$l)throw new RuntimeException('Enlace no encontrado.',404);
+        if(!$l||str_starts_with($token,'group:'))throw new RuntimeException('Enlace no encontrado.',404);
         $status=$l['status'];
         $resume=false;
         if($l['cancellation_reason']===self::EARLIER_CAPTURE)$status='paid';
@@ -639,7 +647,7 @@ trait ReservationOperations
         $q=$this->pdo->prepare('SELECT order_id FROM ticket_reservation_links WHERE public_token=?');
         $q->execute([$token]);
         $id=(int)$q->fetchColumn();
-        if(!$id)throw new RuntimeException('Enlace no encontrado.',404);
+        if(!$id||str_starts_with($token,'group:'))throw new RuntimeException('Enlace no encontrado.',404);
         return $this->reservationTransaction(function()use($token,$id){
             $o=$this->reservationLock($id);
             $q=$this->pdo->prepare('SELECT * FROM ticket_reservation_links WHERE public_token=? AND order_id=? FOR UPDATE');
@@ -648,29 +656,36 @@ trait ReservationOperations
             if(!$l||$l['cancellation_reason']!==null||!$this->reservationActive($o)||
                 !in_array($l['status'],['pending','processing'],true)||$this->reservationLinkExpired($l))
                 throw new RuntimeException('Este enlace ya no admite pagos.',409);
-            $f=$this->reservationFinance($o,$this->reservationPayments($id));
-            $amount=(int)$l['amount_cents'];
-            if($amount>$f['outstanding_cents'])throw new RuntimeException('El saldo ha cambiado. Solicita un enlace actualizado.',409);
-            if($l['status']==='processing'){
-                // Opening another tab cannot create another order, even after a timeout.
-                $q=$this->pdo->prepare('SELECT redsys_order FROM payment_attempts WHERE id=? AND order_id=? AND reservation_link_id=? AND status="created" AND amount_cents=? AND environment=?');
-                $q->execute([$l['attempt_id'],$id,$l['id'],$amount,env_value('REDSYS_ENV','test')]);
-                $number=$q->fetchColumn();
-                if(!$number)throw new RuntimeException('Estamos comprobando el intento anterior.',409);
-            }else{
-                if($this->reservationWithdrawnCents($id)>0)throw new RuntimeException('Estamos comprobando el pago anterior. No repitas el pago.',409);
-                if($amount>$f['outstanding_cents']-$this->reservationHolds($id))throw new RuntimeException('Hay otro pago en curso. Espera su confirmación.',409);
-                $number=$this->nextRedsysOrder();
-                $this->pdo->prepare('INSERT INTO payment_attempts (order_id,redsys_order,environment,amount_cents,currency,signature_version,payment_method,status,reservation_link_id,created_at,updated_at) VALUES (?,?,?,?,?,?,"card","created",?,NOW(),NOW())')
-                    ->execute([$id,$number,env_value('REDSYS_ENV','test'),$amount,$o['currency'],env_value('REDSYS_SIGNATURE_VERSION','HMAC_SHA256_V1'),$l['id']]);
-                $attempt=(int)$this->pdo->lastInsertId();
-                $this->pdo->prepare('UPDATE ticket_reservation_links SET attempt_id=?,status="processing",updated_at=NOW() WHERE id=?')->execute([$attempt,$l['id']]);
-                $this->pdo->prepare('UPDATE ticket_orders SET status="payment_processing",order_status="confirmed",reservation_expires_at=NULL,updated_at=NOW() WHERE id=?')->execute([$id]);
-            }
-            $q=$this->pdo->prepare('SELECT e.* FROM events e JOIN ticket_order_items i ON i.event_id=e.id WHERE i.order_id=? LIMIT 1');
-            $q->execute([$id]);
-            return $this->redsysForm($number,$amount,$q->fetch(),$o['public_token'],'card','/entradas/pago-reserva/?token='.rawurlencode($token));
+            return $this->reservationCheckout($o,$l,'/entradas/pago-reserva/?token='.rawurlencode($token));
         });
+    }
+
+    /** Caller holds the order and the child link in the same transaction. */
+    private function reservationCheckout(array $o,array $l,string $returnPath): array
+    {
+        $id=(int)$o['id'];
+        $f=$this->reservationFinance($o,$this->reservationPayments($id));
+        $amount=(int)$l['amount_cents'];
+        if($amount>$f['outstanding_cents'])throw new RuntimeException('El saldo ha cambiado. Solicita un enlace actualizado.',409);
+        if($l['status']==='processing'){
+            // Opening another tab cannot create another order, even after a timeout.
+            $q=$this->pdo->prepare('SELECT redsys_order FROM payment_attempts WHERE id=? AND order_id=? AND reservation_link_id=? AND status="created" AND amount_cents=? AND environment=?');
+            $q->execute([$l['attempt_id'],$id,$l['id'],$amount,env_value('REDSYS_ENV','test')]);
+            $number=$q->fetchColumn();
+            if(!$number)throw new RuntimeException('Estamos comprobando el intento anterior.',409);
+        }else{
+            if($this->reservationWithdrawnCents($id)>0)throw new RuntimeException('Estamos comprobando el pago anterior. No repitas el pago.',409);
+            if($amount>$f['outstanding_cents']-$this->reservationHolds($id))throw new RuntimeException('Hay otro pago en curso. Espera su confirmación.',409);
+            $number=$this->nextRedsysOrder();
+            $this->pdo->prepare('INSERT INTO payment_attempts (order_id,redsys_order,environment,amount_cents,currency,signature_version,payment_method,status,reservation_link_id,created_at,updated_at) VALUES (?,?,?,?,?,?,"card","created",?,NOW(),NOW())')
+                ->execute([$id,$number,env_value('REDSYS_ENV','test'),$amount,$o['currency'],env_value('REDSYS_SIGNATURE_VERSION','HMAC_SHA256_V1'),$l['id']]);
+            $attempt=(int)$this->pdo->lastInsertId();
+            $this->pdo->prepare('UPDATE ticket_reservation_links SET attempt_id=?,status="processing",updated_at=NOW() WHERE id=?')->execute([$attempt,$l['id']]);
+            $this->pdo->prepare('UPDATE ticket_orders SET status="payment_processing",order_status="confirmed",reservation_expires_at=NULL,updated_at=NOW() WHERE id=?')->execute([$id]);
+        }
+        $q=$this->pdo->prepare('SELECT e.* FROM events e JOIN ticket_order_items i ON i.event_id=e.id WHERE i.order_id=? LIMIT 1');
+        $q->execute([$id]);
+        return $this->redsysForm($number,$amount,$q->fetch(),$o['public_token'],'card',$returnPath);
     }
 
     private function reservationQueuePaymentEmail(array $order,int $attemptId,int $amount): void
@@ -743,7 +758,8 @@ trait ReservationOperations
             $this->reservationSync($id,$cardPayment);
             $this->reservationAudit('redsys',$review?'reservation_online_payment_review':'reservation_online_payment_confirmed',$id,['attempt_id'=>$attempt['id'],'amount_cents'=>$attempt['amount_cents'],'review_required'=>$review]);if(!$review)$this->reservationQueuePaymentEmail($o,(int)$attempt['id'],(int)$attempt['amount_cents']);}
         elseif($current&&$link['status']==='processing'){
-            $next=$withdrawn?($link['cancellation_reason']===self::EARLIER_CAPTURE?'paid':'failed'):'pending';
+            $groupAttempt=str_starts_with($link['public_token'],'group:');
+            $next=$withdrawn?($link['cancellation_reason']===self::EARLIER_CAPTURE?'paid':'failed'):($groupAttempt?'failed':'pending');
             $this->pdo->prepare('UPDATE ticket_reservation_links SET status=?,updated_at=NOW() WHERE id=?')->execute([$next,$link['id']]);
             $this->reservationRestoreExpiry($id,$link);
             $this->reservationSync($id);
@@ -870,6 +886,9 @@ trait ReservationOperations
                 $this->pdo->prepare('UPDATE ticket_orders SET first_name=?,last_name=?,name=?,email=?,phone=?,cash_payment_notes=?,reservation_time=?,reservation_revision=reservation_revision+1,updated_at=NOW() WHERE id=?')
                     ->execute([...$contact,$notes?:null,$time,$id]);
             }
+            if($financialChange||$validityChange||!$wasActive||$contact[2]!==$o['name']||$contact[3]!==($o['email']??'')||$contact[4]!==$o['phone']){
+                $this->finishReservationGroup($id,true);
+            }
             $this->reservationAudit($actor,'reservation_updated',$id,['previous_quantity'=>$oldQty,'quantity'=>$qty,'items'=>$requested,'previous_total_cents'=>$o['total_cents'],'total_cents'=>$total,'occupancy_status'=>$occupancy,'reservation_time'=>$time]);
         });
         return $this->adminReservationDetail($id);
@@ -879,6 +898,7 @@ trait ReservationOperations
     {
         $reason=clean_string((string)($data['reason']??''),1000);if(!$reason)throw new InvalidArgumentException('Indica el motivo de cancelación.');
         $this->reservationTransaction(function()use($id,$data,$actor,$reason){$o=$this->reservationLock($id);if($o['status']==='cancelled')return;$this->reservationVersion($o,$data);if($this->reservationHolds($id)>0)throw new RuntimeException('Hay un pago online en curso. Espera su confirmación antes de liberar las plazas.',409);
+            $this->finishReservationGroup($id,true);
             $this->pdo->prepare('UPDATE ticket_orders SET status="cancelled",order_status="cancelled",reservation_revision=reservation_revision+1,updated_at=NOW() WHERE id=?')->execute([$id]);
             if(($o['holded_exclusion_reason']??'')==='reservation_card_receipts')HoldedReservationReceipts::refreshOrder($this->pdo,$id);
             $this->pdo->prepare('UPDATE tickets t JOIN ticket_order_items i ON i.id=t.order_item_id SET t.status="cancelled",t.updated_at=NOW() WHERE i.order_id=?')->execute([$id]);$this->reservationCancelPendingLinks($id,'Reserva cancelada');$this->reservationAudit($actor,'reservation_cancelled',$id,['reason'=>$reason,'payments_preserved'=>true]);

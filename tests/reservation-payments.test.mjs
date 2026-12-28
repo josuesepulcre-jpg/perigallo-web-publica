@@ -65,3 +65,19 @@ test('el mensaje identifica la señal o el adelanto del movimiento correcto',()=
  }
  assert.doesNotMatch(ui.receiptMessage(order,payment),/señal|adelanto/);
 });
+
+test('pago en grupo comparte un único enlace sin datos de contacto ni acceso al pedido',()=>{
+ const group={enabled:true,url:'https://perigallo.com/entradas/pago-grupo/#enlace'};
+ const order={phone:'600000000',email:'qa@example.invalid',name:'Titular privado',event_title:'Hora Cero',occupancy_status:'confirmed',public_token:'secreto'};
+ const data={group,order,links:[]};
+ const msg=ui.groupMessage(data);
+ assert.ok(msg.includes(group.url)&&msg.includes('Hora Cero')&&msg.includes('alias'));
+ assert.doesNotMatch(msg,/600000000|example|Titular privado|secreto/);
+ assert.match(ui.groupPanel(data,true),/data-group-share/);
+ assert.match(ui.groupPanel(data,true),/data-group-revoke/);
+ assert.doesNotMatch(ui.groupPanel({...data,group:{...group,settled:true}},false),/data-group-share/);
+ assert.equal(ui.groupPanel({...data,order:{...order,occupancy_status:'cancelled'}},true),'');
+ assert.equal(ui.groupPanel({...data,group:{enabled:true}},false),'');
+ assert.match(ui.groupPanel({...data,group:{enabled:true}},true),/data-group-create/);
+ assert.doesNotMatch(ui.groupPanel({...data,group:{enabled:true},processing_cents:1150},true),/data-group-create/);
+});

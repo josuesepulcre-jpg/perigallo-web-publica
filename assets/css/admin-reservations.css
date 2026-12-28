@@ -180,3 +180,9 @@ dialog.event-sheets{width:min(1200px,calc(100vw - 32px))}
  .sheets-totals span{padding:10px 8px}
  .event-sheets .sheets-table td{padding:8px 0}
 }
+
+.reservation-dialog .reservation-group{padding:18px;border:1px solid #827859;background:#24241f;margin:18px 0}
+.reservation-group h3{margin:0;color:#e1cfa0}
+.reservation-group p{margin:8px 0 15px;line-height:1.55;font-size:.92rem}
+.reservation-dialog [data-group-text]{width:100%;margin:12px 0;line-height:1.5;overflow-wrap:anywhere}
+@media(max-width:680px){.reservation-dialog .reservation-group{padding:14px}.reservation-group .ticket-btn,.reservation-dialog [data-group-holder]{white-space:normal;max-width:100%;text-align:left}}
