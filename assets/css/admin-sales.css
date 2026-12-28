@@ -58,6 +58,7 @@ body.admin-backoffice-page [data-admin-sales-page] :is(.admin-sales-actions,.adm
 .sale-row strong {font-size:.92rem;font-weight:550}
 .sale-row small {display:block;color:var(--pg-muted);font-size:.77rem;line-height:1.45;margin-top:3px}
 .sale-buyer small,.sale-money {font-variant-numeric:tabular-nums}
+.sale-reference {display:inline-block;margin-left:5px;color:var(--pg-muted)}
 .sale-money {text-align:right}
 .sale-money strong {font-size:1rem}
 .sale-money .sale-due {color:#ebc77f;font-weight:550}
@@ -115,7 +116,8 @@ body.admin-backoffice-page [data-admin-sales-page] :is(.admin-sales-actions,.adm
   [data-admin-sales-page] .admin-sales-summary .sales-totals strong {font-size:clamp(.94rem,4cqw,1.2rem)}
   .sales-totals small {display:none}
   .sale-row {grid-template-columns:minmax(0,1.4fr) minmax(0,1fr);gap:12px}
-  .sale-places,.sale-money {text-align:right}
+  .sale-places,.sale-reference {display:inline-block;margin-left:5px;color:var(--pg-muted)}
+.sale-money {text-align:right}
   .sale-tools {grid-column:1/-1;flex-direction:row;justify-content:space-between;gap:10px}
   .sale-tools .text-action,.sale-toggle {min-height:42px}
   .sale-info {grid-template-columns:minmax(0,1fr)}

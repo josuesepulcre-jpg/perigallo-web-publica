@@ -6,7 +6,7 @@ import assert from 'node:assert/strict';
 const source = readFileSync(new URL('../assets/js/admin-backoffice.js', import.meta.url), 'utf8');
 const ctx = vm.createContext({Intl, Date, URL, window: {location: {origin:'https://example.test', hostname:'example.test'}}, document:{addEventListener:()=>{},body:{getAttribute:()=> 'manual'}}});
 // Exercise the real closure functions without starting the browser UI or making API calls.
-vm.runInContext(source.replace('  initTicketShare();', `  globalThis.sales = {isFiscalOrder, billingOrderRow, isClosedOrder, isDoorPaymentPending, isExpiredReservation, isPendingReservation, isSoldOrder, canOpenPayment, salesOrderMatches, orderOrigin, orderNotes, orderContactUrl, nativeChatUrl, cashWhatsAppUrl, orderActions, renderOrdersRows, renderCalendarBookings, reservationDateText, eventCard}; state.session = {role:'admin'}; return;\n  initTicketShare();`), ctx);
+vm.runInContext(source.replace('  initTicketShare();', `  globalThis.sales = {isFiscalOrder, billingOrderRow, isClosedOrder, isDoorPaymentPending, isExpiredReservation, isPendingReservation, isSoldOrder, canOpenPayment, salesOrderMatches, salesRows, orderOrigin, orderNotes, orderContactUrl, nativeChatUrl, cashWhatsAppUrl, orderActions, renderOrdersRows, renderCalendarBookings, reservationDateText, eventCard}; state.session = {role:'admin'}; return;\n  initTicketShare();`), ctx);
 vm.runInContext(readFileSync(new URL('../assets/js/admin-reservations.js', import.meta.url), 'utf8'), ctx);
 ctx.location = ctx.window.location;
 const s = ctx.sales;
@@ -344,4 +344,47 @@ test('los PDF conservan los grupos al pasar de página, con una casilla por pers
    for(let i=0;i<5;i++)assert.ok(printed.some(line=>line.includes('FIN-'+i)));
   }
  }finally{delete ctx.window.jspdf;}
+});
+
+test('la entrega parcial exige dos canales disponibles y un envío acreditado',()=>{
+ const mail={...paid,email:'cliente@example.test',email_delivery_status:'sent'};
+ const both={...mail,whatsapp_consent:1,whatsapp_delivery_status:'queued'};
+ const noAddress={...paid,email:'',email_delivery_status:'pending'};
+ assert.equal(s.salesOrderMatches(both,'partial-delivery'),true);
+ assert.equal(s.salesOrderMatches({...both,whatsapp_delivery_status:'read'},'partial-delivery'),false);
+ for(const row of [mail,noAddress,{...noAddress,whatsapp_consent:1,whatsapp_delivery_status:'sent'}]){
+  assert.equal(s.salesOrderMatches(row,'partial-delivery'),false);
+ }
+ assert.equal(s.salesOrderMatches(noAddress,'no-delivery'),true);
+ for(const row of [pending,expired,{...paid,status:'cancelled'},mail]){
+  assert.equal(s.salesOrderMatches(row,'no-delivery'),false);
+ }
+ const html=s.renderOrdersRows([noAddress],false);
+ assert.match(html,/Sin correo/);
+ assert.doesNotMatch(html,/Email Pendiente|Reenviar correo|Marcar correo enviado/);
+});
+
+test('la vista de saldo incluye anticipos y puerta, excluye canceladas y separa invitaciones',()=>{
+ const partial={...pending,id:2,is_reservation:true,occupancy_status:'confirmed',economic_status:'partial',paid_cents:5000,outstanding_cents:8000};
+ const cancelled={...partial,id:3,occupancy_status:'cancelled',status:'cancelled'};
+ const free={...partial,id:4,status:'paid',payment_status:'paid',economic_status:'paid',paid_cents:0,total_cents:0,outstanding_cents:0};
+ const rows=[partial,cancelled,free,door,expired,paid];
+ assert.deepEqual(Array.from(s.salesRows(rows,'all','due','','balance')), [door,partial]);
+ assert.deepEqual(Array.from(s.salesRows(rows,'open','invited')), [free]);
+ assert.deepEqual(Array.from(s.salesRows(rows,'open','paid')), [paid]);
+ assert.equal(rows[0],partial);
+ const html=s.renderOrdersRows([partial],false);
+ assert.match(html,/Faltan 80,00/);
+ assert.match(html,/Pagado 50,00/);
+ assert.equal(html.match(/data-reservation-open/g).length,1);
+ assert.match(html,/aria-controls="sale-info-2".*id="sale-info-2" hidden.*data-reservation-cancel/);
+ assert.doesNotMatch(s.renderOrdersRows([cancelled],false),/Faltan|data-reservation-cancel/);
+});
+
+test('la búsqueda ignora tildes y separadores del teléfono y admite referencias y notas',()=>{
+ const row={...pending,name:'Óscar Ibáñez',phone:'+34 600 000 001',redsys_order:'R-482',cash_payment_notes:'Menú especial'};
+ for (const term of ['oscar ibáñez','600000001','600-000-001','r-482','menu especial']) {
+  assert.equal(s.salesRows([row],'open','',term).length,1,term);
+ }
+ assert.equal(s.salesRows([row],'open','','600000002').length,0);
 });

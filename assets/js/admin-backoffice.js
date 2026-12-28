@@ -333,8 +333,7 @@
   }
 
   function salesBalance(order) {
-    if (isClosedOrder(order) || isExpiredReservation(order)) return 0;
-    if (order.is_reservation) return Number(order.outstanding_cents || 0);
+    if (order.is_reservation) return isClosedOrder(order) || isExpiredReservation(order) ? 0 : Number(order.outstanding_cents || 0);
     return isPendingReservation(order) || isDoorPaymentPending(order) ? Number(order.total_cents) : 0;
   }
 
@@ -585,7 +584,7 @@
         var badge = order.is_reservation && window.PerigalloReservations && displayStatus !== "expired"
           ? window.PerigalloReservations.pill(order)
           : '<span class="status-pill status-' + escapeHtml(displayStatus) + '">' + escapeHtml(statusLabel(displayStatus)) + '</span>';
-        var due = balance > 0 ? '<small class="sale-due">Faltan ' + formatMoney(balance) + '</small>' : '';
+        var due = balance > 0 && balance !== Number(order.total_cents) ? '<small class="sale-due">Faltan ' + formatMoney(balance) + '</small>' : '';
         var alerts = [];
         if (allergySummary) alerts.push(allergySummary.slice(3));
         if (order.occupancy_status === "pending" && !isExpiredReservation(order)) alerts.push("Plazas por confirmar");
@@ -595,9 +594,9 @@
         if (!isClosedOrder(order) && order.reminder_link_ids?.length) alerts.push("Recordatorio de WhatsApp listo");
         var detailId = "sale-info-" + Number(order.id);
         var name = escapeHtml(order.name || "Comprador sin nombre");
-        return '<article class="sale-row">' +
+        return '<article class="sale-row" aria-label="' + name + '">' +
           '<div class="sale-buyer"><strong>' + name + (Number(order.is_test) ? ' · Prueba' : '') + '</strong><small>' +
-          escapeHtml(order.phone || order.email || "Sin contacto") + ' · ' + escapeHtml(reference) + '</small></div>' +
+          escapeHtml(order.phone || order.email || "Sin contacto") + ' <span class="sale-reference">#' + escapeHtml(reference) + '</span></small></div>' +
           '<div class="sale-places"><strong>' + quantity + (quantity === 1 ? ' plaza' : ' plazas') + '</strong>' + places + '</div>' +
           '<div class="sale-state">' + badge + (Number(order.paid_cents) || !order.is_reservation ? '<small>' + paymentMethod + '</small>' : '') + '</div>' +
           '<div class="sale-money"><strong>' + formatMoney(order.total_cents) + '</strong>' + due +
@@ -726,7 +725,7 @@
 
   function renderCalendarBookings(orders) {
     var people = orders.reduce(function (sum, order) { return sum + Number(order.ticket_quantity || 0); }, 0);
-    return '<p class="admin-sales-event-context">' + orders.length + (orders.length === 1 ? ' reserva' : ' reservas') + ' · ' + people + (people === 1 ? ' persona' : ' personas') + '</p><div class="reservation-table-wrap"><table class="reservation-table"><thead><tr><th>Cliente</th><th>Personas</th><th>Estado</th><th>Acciones</th></tr></thead><tbody>' + orders.slice().sort(function (a, b) { return String(a.name || '').localeCompare(String(b.name || ''), 'es'); }).map(function (order) {
+    return '<p class="admin-sales-event-context">' + orders.length + (orders.length === 1 ? ' reserva' : ' reservas') + ' · ' + people + (people === 1 ? ' persona' : ' personas') + '</p><div class="reservation-table-wrap"><table class="reservation-table"><thead><tr><th>Cliente</th><th>Personas</th><th>Estado</th><th>Acciones</th></tr></thead><tbody>' + orders.map(function (order) {
       var orderStatus = order.is_reservation ? ({ confirmed: 'Confirmada', pending: 'Por confirmar' }[order.occupancy_status] || statusLabel(order.occupancy_status)) : statusLabel(isDoorPaymentPending(order) ? 'door_pending' : order.payment_status || order.status);
       return '<tr><td data-label="Cliente"><strong>' + escapeHtml(order.name || 'Sin nombre') + '</strong><small>' + escapeHtml(order.phone || '') + '</small>' + reservationTimeMarkup(order) + '</td><td data-label="Personas">' + Number(order.ticket_quantity || 0) + (window.PerigalloReservations?.childMenus(order) || '') + '</td><td data-label="Estado">' + escapeHtml(orderStatus) + '</td><td data-label="Acciones">' + orderActions(order) + '</td></tr>';
     }).join('') + '</tbody></table></div>';
@@ -744,7 +743,9 @@
       var calendarReservations = new URLSearchParams(window.location.search).get("vista") === "reservas";
       var calendarListFocused = false;
       var defaultView = calendarReservations ? "reservations" : "open";
+      var defaultSort = calendarReservations ? "name" : "";
       view.value = defaultView;
+      sort.value = defaultSort;
       var salesEvent = root.querySelector('[data-admin-sales-event]');
       var selectedSalesEvent = Math.max(0, Number(new URLSearchParams(window.location.search).get('event')) || 0);
       var salesLoadSequence = 0;
@@ -811,7 +812,7 @@
       function render(filter, summaryChanged) {
         var activeFilter = view.value;
         var rows = salesRows(state.orders, calendarReservations && activeFilter === "reservations" ? "open" : activeFilter, economic.value, filter, sort.value);
-        clear.disabled = !search.value && !economic.value && !sort.value && activeFilter === defaultView;
+        clear.disabled = !search.value && !economic.value && sort.value === defaultSort && activeFilter === defaultView;
         root.querySelector("[data-admin-orders-list]").innerHTML = !selectedSalesEvent
           ? '<div class="admin-empty"><strong>Selecciona un evento para consultar sus ventas.</strong></div>'
           : rows.length ? (calendarReservations && activeFilter === 'reservations' ? renderCalendarBookings(rows) : (activeFilter==='reservations'&&window.PerigalloReservations?window.PerigalloReservations.table(rows):renderOrdersRows(rows, false))) : '<div class="admin-empty"><strong>No hay pedidos con estos filtros para el evento seleccionado.</strong></div>';
@@ -851,7 +852,8 @@
       });
       clear.addEventListener("click", function () {
         view.value = defaultView;
-        sort.value = economic.value = search.value = "";
+        sort.value = defaultSort;
+        economic.value = search.value = "";
         render();
         search.focus();
       });
