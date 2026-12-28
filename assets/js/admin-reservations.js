@@ -106,7 +106,7 @@ function paymentRow(payment,withReceipts){
   (payment.kind==='refund'?' · Devolución':'')+(Number(payment.review_required)?' · Requiere revisión':'')+
   (label?'<small class="reservation-holded" data-holded-status="'+esc(state)+'">Holded · '+esc(label)+'</small>':'')+
   '</td><td class="reservation-number">'+(payment.kind==='refund'?'−':'')+money(payment.amount_cents)+
-  '</td><td>'+esc(payment.reference||'')+(payment.notes?'<small>'+esc(payment.notes)+'</small>':'')+'</td>'+
+  '</td><td>'+(payment.payer_alias?'<strong>Grupo · '+esc(payment.payer_alias)+'</strong><br>':'')+esc(payment.reference||'')+(payment.notes?'<small>'+esc(payment.notes)+'</small>':'')+'</td>'+
   (withReceipts?'<td>'+(payment.receipt_url?receiptButton(payment):'')+'</td>':'')+'</tr>';
 }
 function reminderMessage(o,link){
@@ -199,6 +199,25 @@ function whatsAppMessage(data,link){
  if(link)message+='\n\nImporte de este enlace: '+money(link.amount_cents)+(link.expires_at?'\nVálido hasta: '+link.expires_at:'\nPuedes volver al mismo enlace hasta completar el pago.')+'\nPago seguro: '+link.url;
  if(o.economic_status==='paid'&&confirmed)message+='\n\n'+ticketMessage(o);
  return message+'\n\nGracias por confiar en Perigallo.';
+}
+function groupMessage(data){
+ return ['Hola, os enviamos el enlace de pago en grupo para '+data.order.event_title+' en Perigallo.',
+  'Podéis compartirlo entre vosotros. Cada persona elige su importe y escribe el nombre o alias que verá el grupo junto a su pago. En el enlace podéis consultar cuánto queda.',
+  data.group.url,
+  'Si ya habéis pagado, esperad la confirmación del banco antes de volver a intentarlo. ¡Gracias!'].join('\n\n');
+}
+function groupPanel(data,canPay){
+ var group=data.group;
+ if(!group?.enabled||(!canPay&&!group.url)||['cancelled','expired'].includes(data.order.occupancy_status))return '';
+ var pending=data.links.filter(l=>l.status==='pending');
+ var note=group.url?(group.settled?'Saldo completo. El enlace queda disponible solo para consulta durante 48 horas.':'Puedes compartir el mismo enlace con el titular o directamente con el grupo.'):
+  'Un solo enlace para todos. Cada persona elige cuánto pagar. Quien tenga el enlace verá los nombres o alias, los importes confirmados y el saldo.';
+ if(pending.length)note+=group.url?' Hay importes reservados por enlaces de pago individuales.':' Hay enlaces individuales pendientes. Podrás decidir si quieres sustituirlos.';
+ var actions=group.url?
+   (!group.settled?'<button type="button" class="ticket-btn primary" data-group-share>Compartir por WhatsApp</button><button type="button" class="ticket-btn" data-group-copy>Copiar enlace</button>':'')+
+   '<a class="text-action" target="_blank" rel="noopener noreferrer" href="'+esc(group.url)+'">Ver enlace</a><button type="button" class="text-action" data-group-revoke>Desactivar enlace de grupo</button>':
+   (paymentUnderReview(data)?'<small>Espera a que se resuelvan los pagos en curso o en revisión.</small>':'<button type="button" class="ticket-btn primary" data-group-create>Generar enlace de pago en grupo</button>');
+ return '<section class="reservation-history reservation-group"><h3>Pago en grupo</h3><p>'+note+'</p><div class="reservation-row-actions">'+actions+'</div></section>';
 }
 function activeLinks(data){
  return data.links.filter(l=>l.status==='pending'||l.status==='processing');
@@ -693,6 +712,75 @@ function init(options){
    if(button.isConnected)button.disabled=false;
   }
  }
+ function shareGroup(data){
+  var o=data.order,hasPhone=canOpenWhatsApp(o.phone);
+  shell('Compartir el pago en grupo',
+   '<p>Elige un chat o un grupo en WhatsApp'+(hasPhone?' o envíalo al titular para que lo reenvíe':'')+'. Revisa el mensaje antes de enviarlo.</p>'+
+   '<label class="ticket-field">Mensaje<textarea rows="11" data-group-text></textarea></label>'+
+   '<div class="reservation-row-actions"><a class="ticket-btn primary" data-group-chat>Elegir chat o grupo</a>'+
+   (hasPhone?'<a class="ticket-btn" data-group-holder>Enviar al titular · '+esc(o.phone)+'</a>':'')+
+   '<button type="button" class="ticket-btn" data-group-message>Copiar mensaje</button><button type="button" class="text-action" data-group-back>Volver a la reserva</button></div>');
+  var text=modal.querySelector('[data-group-text]');
+  text.value=groupMessage(data);
+  text.oninput=()=>{
+   modal.querySelector('[data-group-chat]').href=options.chatUrl('',text.value);
+   if(hasPhone)modal.querySelector('[data-group-holder]').href=options.chatUrl(whatsAppPhone(o.phone),text.value);
+  };
+  text.oninput();
+  modal.querySelector('[data-group-message]').onclick=async()=>{
+   try{await navigator.clipboard.writeText(text.value);message('Mensaje copiado.','success');}
+   catch{text.focus();text.select();message('Copia el texto seleccionado.');}
+  };
+  modal.querySelector('[data-group-back]').onclick=()=>open(o.id);
+ }
+ function bindGroup(data){
+  var o=data.order,dialog=modal;
+  if(data.group?.url&&!data.group.settled){
+   // Do not replace a form, a confirmation dialog or the WhatsApp draft while staff are editing.
+   var idle=()=>dialog===modal&&dialog.open&&!document.hidden&&
+    !dialog.querySelector('[data-res-operation-form] > *,[data-res-content] button:disabled');
+   async function refreshGroup(){
+    if(!dialog.isConnected)return;
+    try{
+     if(!idle())return;
+     var latest=await read('/api/admin/reservations/'+o.id,{cache:'no-store'});
+     if(!idle())return;
+     if(latest.order.reservation_revision!==o.reservation_revision||latest.processing_cents!==data.processing_cents||
+        latest.group?.id!==data.group.id||latest.order.occupancy_status!==o.occupancy_status){
+      var top=dialog.scrollTop;
+      options.onChange(latest);
+      showDetail(latest);
+      modal.scrollTop=top;
+     }
+    }catch{/* Keep the current detail and retry after a transient error. */}
+    finally{if(dialog.isConnected)setTimeout(refreshGroup,15000);}
+   }
+   setTimeout(refreshGroup,15000);
+  }
+  async function change(button,revoke){
+   var replace=!revoke&&data.links.some(l=>l.status==='pending');
+   if(replace&&!window.confirm('¿Sustituir los enlaces de importe fijo pendientes por el pago en grupo? Los enlaces anteriores dejarán de funcionar. Los cobros registrados se conservan.'))return;
+   if(revoke&&!window.confirm('¿Desactivar este enlace para todo el grupo? Se conservarán los cobros y los intentos que ya estén en el banco.'))return;
+   button.disabled=true;
+   try{
+    var result=await api('/api/admin/reservations/'+o.id+'/group'+(revoke?'/revoke':''),'POST',
+     {expected_revision:o.reservation_revision,group_id:data.group.id,replace_pending:replace});
+    options.onChange(result);
+    if(!button.isConnected)return;
+    showDetail(result);
+    message(revoke?'Enlace de grupo desactivado.':'Enlace listo para compartir.','success');
+    modal.querySelector('[data-group-share]')?.focus();
+   }catch(e){if(button.isConnected){message(e.message,'error');button.disabled=false;modal.scrollTop=0;}}
+  }
+  modal.querySelector('[data-group-create]')?.addEventListener('click',e=>change(e.currentTarget,false));
+  modal.querySelector('[data-group-revoke]')?.addEventListener('click',e=>change(e.currentTarget,true));
+  modal.querySelector('[data-group-share]')?.addEventListener('click',()=>shareGroup(data));
+  modal.querySelector('[data-group-copy]')?.addEventListener('click',async e=>{
+   var b=e.currentTarget;
+   try{await navigator.clipboard.writeText(data.group.url);b.textContent='Enlace copiado';}
+   catch{shareGroup(data);message('Selecciona el enlace del mensaje para copiarlo.');}
+  });
+ }
  function showDetail(data,saved){
   detail=data;var o=data.order,closed=['cancelled','expired'].includes(o.occupancy_status),canPay=!closed&&Number(o.outstanding_cents)>0;
   var balance=christmasBalance(data);
@@ -700,8 +788,8 @@ function init(options){
   var splitBalance=canPay&&isChristmasReservation(data)&&!balance&&!paymentUnderReview(data)&&activeLinks(data).length>0;
   var withReceipts=data.payments.some(p=>p.receipt_url);
   var payments=data.payments.map(p=>paymentRow(p,withReceipts)).join('');
-  var links=data.links.map(l=>'<li><div><strong>'+money(l.amount_cents)+'</strong><span>'+esc(linkLabel(l))+'</span><small>Creado '+esc(l.created_at)+(l.expires_at?' · Vence '+esc(l.expires_at):' · Sin caducidad automática')+'</small><small>'+esc(({sent:'Correo aceptado para envío',failed:'Correo no enviado',pending:'Envío en curso o pendiente de comprobación'})[l.email_status]||'Sin envío de correo')+'</small><small>'+esc(reminderLabel(l))+'</small></div><div class="reservation-row-actions">'+
-   (l.reminder_ready?'<button type="button" class="ticket-btn primary" data-res-reminder="'+l.id+'">Preparar recordatorio</button>':'')+(!l.withdrawn&&['pending','processing'].includes(l.status)?'<button type="button" class="ticket-btn" data-res-copy="'+l.id+'">Copiar enlace</button><a class="text-action" href="'+esc(l.url)+'" target="_blank" rel="noopener">Ver enlace</a>':'')+(l.status==='pending'&&!l.reminder_ready?'<button type="button" class="ticket-btn" data-res-whatsapp-link="'+l.id+'">Preparar pago en WhatsApp</button>':'')+(l.status==='pending'&&o.email&&l.email_status==='failed'?'<button type="button" class="ticket-btn" data-res-email="'+l.id+'">Reintentar correo</button>':'')+cancelAction(l,session.is_owner)+'</div></li>').join('');
+  var links=data.links.filter(l=>!l.payer_alias||l.status==='processing').map(l=>'<li><div><strong>'+money(l.amount_cents)+(l.payer_alias?' · '+esc(l.payer_alias):'')+'</strong><span>'+esc(linkLabel(l))+'</span><small>Creado '+esc(l.created_at)+(l.expires_at?' · Vence '+esc(l.expires_at):' · Sin caducidad automática')+'</small><small>'+esc(({sent:'Correo aceptado para envío',failed:'Correo no enviado',pending:'Envío en curso o pendiente de comprobación'})[l.email_status]||'Sin envío de correo')+'</small><small>'+esc(reminderLabel(l))+'</small></div><div class="reservation-row-actions">'+
+   (l.reminder_ready?'<button type="button" class="ticket-btn primary" data-res-reminder="'+l.id+'">Preparar recordatorio</button>':'')+(l.url&&!l.withdrawn&&['pending','processing'].includes(l.status)?'<button type="button" class="ticket-btn" data-res-copy="'+l.id+'">Copiar enlace</button><a class="text-action" href="'+esc(l.url)+'" target="_blank" rel="noopener">Ver enlace</a>':'')+(l.status==='pending'&&!l.reminder_ready?'<button type="button" class="ticket-btn" data-res-whatsapp-link="'+l.id+'">Preparar pago en WhatsApp</button>':'')+(l.status==='pending'&&o.email&&l.email_status==='failed'?'<button type="button" class="ticket-btn" data-res-email="'+l.id+'">Reintentar correo</button>':'')+cancelAction(l,session.is_owner)+'</div></li>').join('');
   var editAction=o.occupancy_status==='cancelled'?'':'<button type="button" class="ticket-btn primary" data-res-edit-open>Editar reserva</button>';
   shell(o.name,(saved?'<div class="reservation-receipt-saved">'+receiptButton(saved)+'</div>':'')+'<div class="reservation-detail-meta">'+pill(o)+(o.occupancy_status==='cancelled'?'':'<span>Plazas: '+esc(occupancy[o.occupancy_status])+'</span>')+'<span>'+esc(o.event_title)+' · '+Number(o.ticket_quantity)+' personas · #'+esc(o.redsys_order)+'</span>'+
    (o.reservation_time?'<span>Hora de la reserva <time datetime="'+esc(o.reservation_time)+'">'+esc(o.reservation_time)+'</time></span>':'')+'<span>'+esc(o.phone)+(o.email?' · '+esc(o.email):'')+'</span></div>'+
@@ -713,12 +801,14 @@ function init(options){
    (o.occupancy_status!=='cancelled'&&Number(o.refunded_cents)?'<p>Devoluciones registradas: '+money(o.refunded_cents)+'</p>':'')+(Number(o.credit_cents)||Number(o.review_cents)?'<p class="is-error">Pago que requiere revisión: '+money(o.review_cents||o.credit_cents)+'. Revisa el historial antes de registrar nuevos cobros.</p>':'')+
    (Number(data.withdrawn_cents)?'<p class="reservation-processing">Enlace desactivado. Redsys aún debe resolver '+money(data.withdrawn_cents)+'. Puedes preparar otra solicitud. Si llega el cobro anterior, se cancelará la nueva solicitud. Si se descarta, se habilitará el nuevo enlace.</p>':Number(data.processing_cents)?'<p class="reservation-processing">Hay '+money(data.processing_cents)+' en curso en la pasarela. Ese importe queda reservado hasta que se confirme el resultado.</p>':'')+
    (splitBalance?'<p class="reservation-processing">Hay enlaces activos por otros importes. Revísalos en «Enlaces de pago» antes de solicitar el saldo completo.</p>':'')+
+   groupPanel(data,canPay)+
    '<div class="reservation-row-actions">'+(!closed?'<button type="button" class="ticket-btn" data-res-whatsapp>Confirmación por WhatsApp</button>':'')+payByChat+
    (canPay?'<button type="button" class="ticket-btn primary" data-res-operation="payments">Registrar pago manual</button><button type="button" class="ticket-btn" data-res-operation="links">Generar enlace de pago</button>':'')+(canCancel(o)?'<button type="button" class="text-action" data-res-operation="cancel">Cancelar reserva</button>':'')+(session.is_owner&&Number(o.paid_cents)>0?'<button type="button" class="text-action" data-res-operation="refunds">Registrar devolución</button>':'')+(o.economic_status==='paid'&&!closed?'<a class="ticket-btn" target="_blank" rel="noopener" href="/entradas/pedido/?token='+encodeURIComponent(o.public_token)+'">Ver entradas</a>':'')+'<button type="button" class="text-action" data-res-refresh>Actualizar ficha</button></div><div data-res-operation-form></div>'+
    '<section class="reservation-history"><h3>Historial de pagos</h3>'+(payments?'<div class="reservation-table-wrap"><table class="reservation-table reservation-ledger"><thead><tr><th>Fecha y hora</th><th>Método</th><th>Importe</th><th>Referencia / notas</th>'+(withReceipts?'<th>Justificante</th>':'')+'</tr></thead><tbody>'+payments+'</tbody></table></div>':'<p>No se ha registrado ningún pago.</p>')+'</section>'+
    '<section class="reservation-history"><h3>Enlaces de pago</h3>'+(links?'<ul class="reservation-links">'+links+'</ul>':'<p>No hay enlaces de pago.</p>')+'</section>'+
-   '<section class="reservation-history"><h3>Observaciones internas</h3><p>'+esc(o.cash_payment_notes||'Sin observaciones.')+'</p></section><details class="reservation-history"><summary>Actividad de la reserva</summary>'+data.history.map(h=>'<p><time>'+esc(h.created_at)+'</time> · '+esc(h.actor)+' · '+esc(({reservation_email_requested:'Correo de reserva solicitado',reservation_created:'Reserva creada',reservation_updated:'Reserva modificada',reservation_payment_recorded:'Pago manual registrado',reservation_online_payment_confirmed:'Pago online confirmado',reservation_payment_link_created:'Enlace creado',reservation_cancelled:'Reserva cancelada',reservation_refund_recorded:'Devolución registrada',reservation_payment_link_cancelled:'Enlace cancelado',reservation_link_withdrawn:'Enlace desactivado a la espera de Redsys',reservation_payment_attempt_reconciled:'Intento cerrado tras comprobación en Redsys',reservation_online_payment_review:'Pago online pendiente de revisión'})[h.action]||h.action)+'</p>').join('')+'</details>',editAction);
+   '<section class="reservation-history"><h3>Observaciones internas</h3><p>'+esc(o.cash_payment_notes||'Sin observaciones.')+'</p></section><details class="reservation-history"><summary>Actividad de la reserva</summary>'+data.history.map(h=>'<p><time>'+esc(h.created_at)+'</time> · '+esc(h.actor)+' · '+esc(({reservation_group_created:'Enlace de grupo creado',reservation_group_revoked:'Enlace de grupo desactivado',reservation_email_requested:'Correo de reserva solicitado',reservation_created:'Reserva creada',reservation_updated:'Reserva modificada',reservation_payment_recorded:'Pago manual registrado',reservation_online_payment_confirmed:'Pago online confirmado',reservation_payment_link_created:'Enlace creado',reservation_cancelled:'Reserva cancelada',reservation_refund_recorded:'Devolución registrada',reservation_payment_link_cancelled:'Enlace cancelado',reservation_link_withdrawn:'Enlace desactivado a la espera de Redsys',reservation_payment_attempt_reconciled:'Intento cerrado tras comprobación en Redsys',reservation_online_payment_review:'Pago online pendiente de revisión'})[h.action]||h.action)+'</p>').join('')+'</details>',editAction);
   detail=data;
+  bindGroup(data);
   modal.querySelector('[data-res-whatsapp]')?.addEventListener('click',()=>shareWhatsApp(data));
   modal.querySelector('[data-res-chat-balance]')?.addEventListener('click',e=>prepareChristmasPayment(data,e.currentTarget));
   modal.querySelectorAll('[data-res-reminder]').forEach(b=>b.onclick=async()=>{
@@ -832,5 +922,5 @@ function init(options){
  entry?.addEventListener('click',async()=>{trigger=entry;entry.disabled=true;try{await loadMeta();editForm(null);}catch(e){options.error(e.message);}finally{entry.disabled=false;}});
  return {open};
 }
-window.PerigalloReservations={init,table,summary,committedOrdersForEvent,actions,pill,childMenus,whatsAppMessage,whatsAppUrl,christmasBalance,receiptMessage,reminderMessage,reminderLabel,availableForLink,cancelAction};
+window.PerigalloReservations={init,table,summary,committedOrdersForEvent,groupMessage,groupPanel,actions,pill,childMenus,whatsAppMessage,whatsAppUrl,christmasBalance,receiptMessage,reminderMessage,reminderLabel,availableForLink,cancelAction};
 })();

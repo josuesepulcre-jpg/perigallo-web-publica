@@ -71,6 +71,28 @@ try {
         return;
     }
 
+    if ($path==='/reservation-group' || $path==='/reservation-group/start') {
+        header('Cache-Control: private, no-store');
+        header('X-Robots-Tag: noindex, nofollow');
+        $token=(string)($_SERVER['HTTP_X_GROUP_TOKEN']??'');
+        if (!preg_match('/^[a-f0-9]{64}$/D',$token)) throw new RuntimeException('Este enlace de grupo no está disponible.',404);
+        if ($method==='GET' && $path==='/reservation-group') {
+            $key=(string)($_SERVER['HTTP_X_GROUP_REQUEST']??'');
+            json_response(['ok'=>true,'group'=>$ticketing()->publicReservationGroup($token,$key)]);
+        } elseif ($method==='POST' && $path==='/reservation-group/start') {
+            if (!str_starts_with(strtolower($_SERVER['CONTENT_TYPE']??''),'application/json') || (int)($_SERVER['CONTENT_LENGTH']??0)>2048) {
+                throw new InvalidArgumentException('Solicitud de pago inválida.');
+            }
+            json_response(['ok'=>true,'payment'=>$ticketing()->startReservationGroup($token,read_json_body())]);
+        } else json_response(['ok'=>false,'error'=>'Método no permitido.'],405);
+        return;
+    }
+    if ($method==='POST' && preg_match('#^/admin/reservations/([0-9]+)/group(/revoke)?$#',$path,$m)) {
+        header('Cache-Control: private, no-store');
+        AdminAuth::requireCsrf();
+        json_response(['ok'=>true]+$ticketing()->adminReservationGroup((int)$m[1],read_json_body(),AdminAuth::operatorName(),!empty($m[2])));
+        return;
+    }
     if (preg_match('#^/reservation-payment-links/([A-Za-z0-9_-]{30,96})(/start)?$#',$path,$m)) {
         header('Cache-Control: private, no-store');
         if($method==='GET'&&empty($m[2]))json_response(['ok'=>true,'link'=>$ticketing()->reservationPublicLink($m[1])]);
