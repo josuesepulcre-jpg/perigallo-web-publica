@@ -144,3 +144,39 @@
 @media(max-width:420px){
  .admin-sales-summary .reservation-attendance span{min-height:2.8em}
 }
+
+/* Hojas de resumen y puerta */
+[data-admin-sales-page] .admin-order-toolbar:has([data-open-sheets]){flex-wrap:wrap;gap:12px}
+[data-admin-sales-page] [data-open-sheets]{white-space:nowrap}
+[data-admin-sales-page] [data-open-sheets]:disabled{opacity:.55;cursor:not-allowed}
+dialog.event-sheets{width:min(1200px,calc(100vw - 32px))}
+.event-sheets .reservation-dialog-head{margin-bottom:14px}
+.sheets-tools,.sheets-totals{display:flex;align-items:end;gap:12px 20px;flex-wrap:wrap}
+.sheets-tools{justify-content:space-between}
+.sheets-tools label{display:grid;gap:7px;color:var(--pg-gold-l);font-size:.8rem}
+.sheets-tools select{min-width:215px;min-height:48px;padding:8px 12px}
+.sheets-info,.event-sheets [data-sheets-status]{color:var(--pg-muted);font-size:.87rem;line-height:1.55;margin:14px 0}
+.sheets-info:empty,.event-sheets [data-sheets-status]:empty{display:none}
+.sheets-totals{display:grid;grid-template-columns:repeat(auto-fit,minmax(100px,1fr));align-items:stretch;gap:1px;background:var(--pg-border);border:1px solid var(--pg-border);margin:18px 0}
+.sheets-totals span{background:var(--pg-bg,#151515);padding:14px 16px;color:var(--pg-gold-l);font-size:.76rem}
+.sheets-totals strong{display:block;color:var(--pg-cream);font-size:1.65rem;line-height:1.25;font-weight:500;margin-top:5px}
+.event-sheets .sheets-table :is(td,th){line-height:1.45;padding:13px 10px}
+.event-sheets .sheets-table td{white-space:pre-line;overflow-wrap:anywhere}
+.event-sheets .sheets-table td:is(:first-child,:nth-child(3)){font-weight:600}
+.event-sheets .sheets-table tbody tr:nth-child(even){background:rgba(255,255,255,.025)}
+@media(min-width:681px){
+ .event-sheets .sheets-table :is(th,td):nth-child(n+3):nth-child(-n+6){text-align:center}
+ .sheets-table th:first-child{width:20%}
+ .sheets-table th:nth-child(2){width:23%}
+ .sheets-table th:last-child{width:30%}
+}
+@media(max-width:680px){
+ dialog.event-sheets{width:calc(100vw - 16px)}
+ .event-sheets .sheets-tools>*{width:100%}
+ .event-sheets .reservation-row-actions{display:grid;grid-template-columns:repeat(2,1fr);gap:8px}
+ .event-sheets .reservation-row-actions [data-sheet]{padding:10px 6px}
+ .sheets-tools [data-sheet=csv]{grid-column:1/-1}
+ .sheets-totals{grid-template-columns:repeat(3,minmax(0,1fr))}
+ .sheets-totals span{padding:10px 8px}
+ .event-sheets .sheets-table td{padding:8px 0}
+}

@@ -716,6 +716,7 @@
           ? '<div class="admin-empty"><strong>Selecciona un evento para consultar sus ventas.</strong></div>'
           : rows.length ? (calendarReservations && activeFilter === 'reservations' ? renderCalendarBookings(rows) : (activeFilter==='reservations'&&window.PerigalloReservations?window.PerigalloReservations.table(rows):renderOrdersRows(rows, false))) : '<div class="admin-empty"><strong>No hay pedidos con estos filtros para el evento seleccionado.</strong></div>';
         if (status) status.textContent = selectedSalesEvent ? rows.length + (rows.length === 1 ? " pedido mostrado" : " pedidos mostrados") : '';
+        root.querySelector("[data-open-sheets]").disabled = !selectedSalesEvent;
         var context = root.querySelector("[data-sales-event-context]");
         var event = state.events.find(function (item) { return Number(item.id) === selectedSalesEvent; });
         if (context) context.textContent = event ? event.title + " · " + formatDate(event.starts_at, true) : "Selecciona un evento para ver sus reservas y ventas.";
@@ -1003,98 +1004,23 @@
         addFooter();
         pdf.save("listado-asistentes-" + attendeeFileName(event) + ".pdf");
       }
-      function createDoorListPdf(attendees, event) {
-        if (!window.jspdf || !window.jspdf.jsPDF) throw new Error("No se ha podido cargar el generador de PDF. Recarga la página e inténtalo de nuevo.");
-        var pdf = new window.jspdf.jsPDF({ orientation: "landscape", unit: "mm", format: "a4" });
-        var margin = 10, bottom = 199, width = 277;
-        var columns = [
-          { label: "COMPRADOR", width: 52 },
-          { label: "INVITADOS / ACOMPAÑANTES", width: 91 },
-          { label: "PEDIDO", width: 29 },
-          { label: "Nº", width: 10 },
-          { label: "PAGO", width: 34 },
-          { label: "LLEGADAS", width: 61 }
-        ];
-        var byOrder = new Map();
-        attendees.forEach(function (attendee, index) {
-          var key = attendee.order_id ? "id:" + attendee.order_id : attendee.order_reference ? "ref:" + attendee.order_reference : "ticket:" + index;
-          if (!byOrder.has(key)) byOrder.set(key, { buyer: attendee.buyer_name || attendee.name || "Sin nombre", reference: attendee.order_reference || String(attendee.order_id || "-"), payment: attendee.payment_status || attendee.order_status || "", totalCents: attendee.order_total_cents, tickets: [] });
-          byOrder.get(key).tickets.push(attendee);
-        });
-        var groups = Array.from(byOrder.values()).sort(function (a, b) {
-          return a.buyer.localeCompare(b.buyer, "es", { sensitivity: "base" }) || String(a.reference).localeCompare(String(b.reference), "es", { numeric: true });
-        });
-        function heading() {
-          pdf.setDrawColor(140); pdf.setTextColor(0);
-          pdf.setFont("helvetica", "bold"); pdf.setFontSize(13);
-          pdf.text("LISTA DE PUERTA · POR COMPRA", margin, 11);
-          pdf.setFont("helvetica", "normal"); pdf.setFontSize(9);
-          pdf.text(attendeePdfText((event && event.title) || "Evento"), margin, 17);
-          pdf.text(groups.length + " compras · " + attendees.length + " entradas", 287, 17, { align: "right" });
-          pdf.setFontSize(7);
-          pdf.text("Orden alfabético por comprador · Una casilla por entrada · X = ya dentro al descargar · Importe pendiente por compra", margin, 22);
-          var x = margin;
-          pdf.setFont("helvetica", "bold"); pdf.setFontSize(7);
-          columns.forEach(function (column) {
-            pdf.setFillColor(225); pdf.rect(x, 25, column.width, 6, "FD");
-            pdf.text(column.label, x + 1.5, 29); x += column.width;
-          });
-          return 31;
-        }
-        var y = heading();
-        groups.forEach(function (group, groupIndex) {
-          group.tickets.sort(function (a, b) { return Number(a.id || 0) - Number(b.id || 0); });
-          // Los acompañantes sin nombre se resumen; los nombres reales se conservan.
-          var unnamed = 0;
-          var names = group.tickets.map(function (ticket) {
-            var name = String(ticket.name || "").trim();
-            if (!name || /^acompa[ñn]ante\s+\d+(\s+de\b.*)?$/i.test(name)) { unnamed++; return ""; }
-            return name;
-          }).filter(Boolean);
-          if (unnamed) names.push("+ " + unnamed + (unnamed === 1 ? " acompañante" : " acompañantes"));
-          pdf.setFont("helvetica", "normal"); pdf.setFontSize(8);
-          var guestLines = pdf.splitTextToSize(attendeePdfText(names.join(" · ") || "-"), 88);
-          var referenceLines = pdf.splitTextToSize(attendeePdfText(group.reference), 26);
-          pdf.setFont("helvetica", "bold");
-          var buyerLines = pdf.splitTextToSize(attendeePdfText(group.buyer), 49);
-          var paymentText = group.payment === "paid" ? "PAGADO" : group.payment === "refunded" ? "REEMBOLSADO" : "PENDIENTE";
-          if (paymentText === "PENDIENTE" && group.totalCents != null) paymentText += " · " + (Number(group.totalCents) / 100).toFixed(2).replace(".", ",") + " €";
-          var paymentLines = pdf.splitTextToSize(attendeePdfText(paymentText), 31);
-          var lines = Math.max(guestLines.length, referenceLines.length, buyerLines.length, paymentLines.length);
-          var boxRows = Math.ceil(group.tickets.length / 10);
-          var rowHeight = Math.max(5, lines * 3.1 + 1.4, boxRows * 5);
-          if (y + rowHeight > bottom) { pdf.addPage(); y = heading(); }
-          var x = margin;
-          columns.forEach(function (column, columnIndex) {
-            if (groupIndex % 2 === 1) { pdf.setFillColor(246); pdf.rect(x, y, column.width, rowHeight, "F"); }
-            pdf.rect(x, y, column.width, rowHeight);
-            pdf.setFontSize(8); pdf.setFont("helvetica", columnIndex === 0 || columnIndex === 3 || columnIndex === 4 ? "bold" : "normal");
-            if (columnIndex === 0) pdf.text(buyerLines, x + 1.5, y + 3.4);
-            if (columnIndex === 1) pdf.text(guestLines, x + 1.5, y + 3.4);
-            if (columnIndex === 2) pdf.text(referenceLines, x + 1.5, y + 3.4);
-            if (columnIndex === 3) pdf.text(String(group.tickets.length), x + column.width / 2, y + 3.4, { align: "center" });
-            if (columnIndex === 4) pdf.text(paymentLines, x + 1.5, y + 3.4);
-            if (columnIndex === 5) {
-              group.tickets.forEach(function (ticket, index) {
-                var bx = x + 1.5 + (index % 10) * 6, by = y + 0.8 + Math.floor(index / 10) * 5;
-                pdf.rect(bx, by, 3.3, 3.3);
-                if (ticket.access_status === "inside") { pdf.line(bx, by, bx + 3.3, by + 3.3); pdf.line(bx + 3.3, by, bx, by + 3.3); }
-                pdf.setFontSize(5); pdf.text(String(index + 1), bx + 3.7, by + 2.7);
-              });
-            }
-            x += column.width;
-          });
-          y += rowHeight;
-        });
-        if (!groups.length) { pdf.setFontSize(10); pdf.text("No hay entradas activas para este evento.", margin, y + 6); }
-        var pages = pdf.getNumberOfPages();
-        for (var page = 1; page <= pages; page++) {
-          pdf.setPage(page); pdf.setFont("helvetica", "normal"); pdf.setFontSize(7);
-          pdf.text("Perigallo · Uso interno · Impresión A4 horizontal", margin, 206);
-          pdf.text("Página " + page + " de " + pages, 287, 206, { align: "right" });
-        }
-        pdf.save("listado-puerta-compacto-" + attendeeFileName(event) + ".pdf");
+      async function loadEventSheets(eventId) {
+        var event = state.events.find(function (item) { return Number(item.id) === eventId; });
+        if (!event) throw new Error('Selecciona el evento para preparar las hojas.');
+        // Read the entire event, independent of filters, search and pagination.
+        var data = await Promise.all([
+          request(api + '/admin/orders?event=' + eventId, {cache:'no-store'}),
+          request(api + '/admin/events/' + eventId + '/attendees/print-list', {cache:'no-store'})
+        ]);
+        var active = window.PerigalloReservations.committedOrdersForEvent(data[0].orders, {isSoldOrder,isPendingReservation});
+        var names = (data[1].reserved_names || []).map(function (guest) { return {...guest, status:'reserved'}; });
+        return {
+          title: event.title + ' · ' + formatDate(event.starts_at, true),
+          slug: attendeeFileName(event),
+          rows: window.PerigalloEventSheets.prepare(active, data[1].attendees.concat(names), orderNotes)
+        };
       }
+      window.PerigalloEventSheets.init(root,loadEventSheets);
       function downloadAttendeeList() {
         var eventId = Number(attendeeExportEvent && attendeeExportEvent.value);
         if (!eventId) { setAttendeeExportStatus("Selecciona el evento del que quieres descargar el listado.", "error"); return; }
@@ -1131,14 +1057,13 @@
       function downloadDoorList() {
         var eventId = Number(doorListEvent && doorListEvent.value);
         if (!eventId) { setDoorListStatus("Selecciona el evento del que quieres descargar la lista de puerta.", "error"); return; }
-        var event = cashMeta.events.find(function (item) { return Number(item.id) === eventId; });
         doorListButton.disabled = true;
         setDoorListStatus("Preparando lista de invitados…");
-        request(api + "/admin/events/" + eventId + "/attendees/print-list").then(function (data) {
-          var attendees = (data.attendees || []).filter(function (attendee) { return attendee.status === "issued"; });
-          (data.pending_reservations||[]).forEach(function(o){for(var n=0;n<Number(o.ticket_quantity);n++)attendees.push({order_id:o.id,buyer_name:o.name,name:n===0?o.name:'',order_reference:o.redsys_order,payment_status:'pending',order_total_cents:o.outstanding_cents,status:'reservation',access_status:'not_entered'});});
-          createDoorListPdf(attendees, event);
-          setDoorListStatus(attendees.length + (attendees.length === 1 ? " invitado incluido en el PDF." : " invitados incluidos en el PDF."), "success");
+        loadEventSheets(eventId).then(function (sheet) {
+          if (!sheet.rows.length) throw new Error('No hay reservas o ventas activas en este evento.');
+          var report = window.PerigalloEventSheets.makeReport(sheet.rows);
+          window.PerigalloEventSheets.download(report, 'door', sheet.title, sheet.slug);
+          setDoorListStatus(report.totals.people + (report.totals.people === 1 ? " persona incluida en el PDF." : " personas incluidas en el PDF."), "success");
         }).catch(function (error) {
           setDoorListStatus(error.message || "No se ha podido preparar la lista de puerta.", "error");
         }).finally(function () { doorListButton.disabled = false; });
