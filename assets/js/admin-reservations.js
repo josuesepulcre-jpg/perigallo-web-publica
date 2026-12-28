@@ -11,8 +11,27 @@ function childMenus(o){
  return n>0?'<small>'+n+(n===1?' menú infantil':' menús infantiles')+'</small>':'';
 }
 function invitation(o){return o.economic_status==='paid'&&Number(o.total_cents)===0;}
-function pill(o){return '<span class="reservation-badge" data-state="'+esc(o.economic_status)+'">'+esc(invitation(o)?'Invitación':economic[o.economic_status]||'Pendiente')+'</span>';}
-function actions(o){return '<div class="admin-order-actions">'+(o.reminder_link_ids?.length?'<span class="reservation-badge" data-state="pending">Recordatorio de WhatsApp listo</span>':'')+'<button type="button" class="text-action" data-reservation-open="'+Number(o.id)+'">Ver reserva y pagos</button>'+(o.occupancy_status==='cancelled'?'':'<button type="button" class="text-action" data-reservation-edit="'+Number(o.id)+'">Editar menús y precios</button>')+'</div>';}
+function pill(o){
+ if(o.occupancy_status==='cancelled')return '<span class="reservation-badge" data-state="cancelled">Cancelada</span>';
+ return '<span class="reservation-badge" data-state="'+esc(o.economic_status)+'">'+esc(invitation(o)?'Invitación':economic[o.economic_status]||'Pendiente')+'</span>';
+}
+function cancellationNote(history){
+ var entry=history.find(h=>h.action==='reservation_cancelled');
+ if(!entry?.context_json)return '';
+ try{
+  var reason=JSON.parse(entry.context_json)?.reason;
+  return reason?'<p class="reservation-processing reservation-cancel-summary"><strong>Motivo de la cancelación</strong> · '+esc(reason)+'</p>':'';
+ }catch{return '';}
+}
+function canCancel(o){return ['confirmed','pending'].includes(o.occupancy_status);}
+function actions(o){
+ var id=Number(o.id),cancelled=o.occupancy_status==='cancelled';
+ return '<div class="admin-order-actions">'+
+  (!cancelled&&o.reminder_link_ids?.length?'<span class="reservation-badge" data-state="pending">Recordatorio de WhatsApp listo</span>':'')+
+  '<button type="button" class="text-action" data-reservation-open="'+id+'">Ver reserva y pagos</button>'+
+  (cancelled?'':'<button type="button" class="text-action" data-reservation-edit="'+id+'">Editar menús y precios</button>')+
+  (canCancel(o)?'<button type="button" class="text-action" data-reservation-cancel="'+id+'">Cancelar reserva</button>':'')+'</div>';
+}
 function table(rows){if(!rows.length)return '<div class="admin-empty"><strong>No hay reservas con estos filtros.</strong></div>';return '<div class="reservation-table-wrap"><table class="reservation-table"><thead><tr>'+['Cliente','Referencia','Personas','Total','Pagado','Pendiente','Estado','Acciones'].map(s=>'<th>'+s+'</th>').join('')+'</tr></thead><tbody>'+rows.map(o=>'<tr>'+[
  '<strong>'+esc(o.name)+'</strong><small>'+esc(o.phone)+'</small>',esc(o.redsys_order)+(o.reservation_time?'<small>Hora · '+esc(o.reservation_time)+'</small>':''),Number(o.ticket_quantity)+childMenus(o),money(o.total_cents),money(o.paid_cents),'<strong class="reservation-pending">'+money(o.outstanding_cents)+'</strong>',pill(o)+'<small>'+esc(occupancy[o.occupancy_status])+'</small>',actions(o)
  ].map((v,i)=>'<td data-label="'+['Cliente','Referencia','Personas','Total','Pagado','Pendiente','Estado','Acciones'][i]+'">'+v+'</td>').join('')+'</tr>').join('')+'</tbody></table></div>';}
@@ -242,6 +261,60 @@ function init(options){
   }finally{
    if(button.isConnected)button.disabled=false;
   }
+ }
+ function cancelReservation(data){
+  var o=data.order,places=Number(o.ticket_quantity),paid=Number(o.paid_cents);
+  if(!canCancel(o)){
+   options.onChange(data);
+   showDetail(data);
+   message('Esta reserva ya está '+(o.occupancy_status==='cancelled'?'cancelada.':'caducada.'));
+   return;
+  }
+  var blocked=Number(data.processing_cents)>0;
+  var dialog=document.createElement('dialog');
+  dialog.className='reservation-dialog reservation-cancel-dialog';
+  dialog.setAttribute('aria-labelledby','cancel-reservation-title');
+  dialog.innerHTML='<form class="admin-cash-order-form">'+
+   '<h2 class="admin-form-span" id="cancel-reservation-title">Cancelar reserva</h2>'+
+   '<p class="admin-form-span reservation-cancel-summary"><strong>'+esc(o.name)+'</strong><br>'+esc(o.event_title)+' · #'+esc(o.redsys_order)+'</p>'+
+   (blocked?'<p class="admin-form-span reservation-processing">Hay un pago online en curso. Espera a que se resuelva antes de cancelar la reserva.</p>':
+    '<p class="admin-form-span">'+(places===1?'Se liberará 1 plaza':'Se liberarán '+places+' plazas')+' y se anularán las entradas y los enlaces de pago pendientes. La reserva pasará a «Cancelaciones».</p>'+
+    (paid>0?'<p class="admin-form-span reservation-processing">Se conservarán los <strong>'+money(paid)+'</strong> cobrados. La cancelación no devuelve el dinero automáticamente.</p>':'')+
+    '<label class="admin-form-span">Motivo de la cancelación<textarea name="reason" required maxlength="1000" rows="2" autofocus></textarea></label>')+
+   '<p class="admin-form-span admin-form-status" role="alert" data-state="error"></p>'+
+   '<div class="admin-form-span admin-cash-form-actions"><button type="button" class="ticket-btn">Volver</button>'+
+   (blocked?'':'<button type="submit" class="ticket-btn reservation-confirm-cancel">Confirmar cancelación</button>')+'</div></form>';
+  (modal||document.body).append(dialog);
+  var form=dialog.querySelector('form'),back=form.querySelector('button'),confirm=form.querySelector('[type=submit]');
+  back.onclick=()=>dialog.close();
+  dialog.oncancel=e=>{if(back.disabled)e.preventDefault();};
+  dialog.onclose=()=>dialog.remove();
+  form.onsubmit=async e=>{
+   e.preventDefault();
+   if(blocked||confirm.disabled)return;
+   var reason=form.elements.reason.value.trim(),error=form.querySelector('[role=alert]');
+   if(!reason){error.textContent='Indica el motivo de la cancelación.';form.elements.reason.focus();return;}
+   back.disabled=confirm.disabled=true;
+   try{
+    var result=await api('/api/admin/reservations/'+Number(o.id)+'/cancel','POST',{reason,expected_revision:o.reservation_revision});
+   }catch(err){
+    error.textContent=err.message;
+    back.disabled=false;
+    confirm.disabled=err.status===409;
+    return;
+   }
+   dialog.close();
+   if(modal)close();
+   options.onChange(result);
+   var notice=document.createElement('div');
+   notice.className='reservation-cancel-notice';
+   notice.setAttribute('role','status');
+   notice.textContent='Reserva de '+o.name+' cancelada. Puedes consultarla en «Cancelaciones».';
+   root.querySelector('.reservation-cancel-notice')?.remove();
+   root.append(notice);
+   setTimeout(()=>notice.remove(),5000);
+  };
+  dialog.showModal();
  }
  function confirmCancellation(data,link,onCancelled){
   var processing=link.status==='processing',withdraw=processing&&!link.withdrawn,o=data.order;
@@ -625,17 +698,18 @@ function init(options){
   var links=data.links.map(l=>'<li><div><strong>'+money(l.amount_cents)+'</strong><span>'+esc(linkLabel(l))+'</span><small>Creado '+esc(l.created_at)+(l.expires_at?' · Vence '+esc(l.expires_at):' · Sin caducidad automática')+'</small><small>'+esc(({sent:'Correo aceptado para envío',failed:'Correo no enviado',pending:'Envío en curso o pendiente de comprobación'})[l.email_status]||'Sin envío de correo')+'</small><small>'+esc(reminderLabel(l))+'</small></div><div class="reservation-row-actions">'+
    (l.reminder_ready?'<button type="button" class="ticket-btn primary" data-res-reminder="'+l.id+'">Preparar recordatorio</button>':'')+(!l.withdrawn&&['pending','processing'].includes(l.status)?'<button type="button" class="ticket-btn" data-res-copy="'+l.id+'">Copiar enlace</button><a class="text-action" href="'+esc(l.url)+'" target="_blank" rel="noopener">Ver enlace</a>':'')+(l.status==='pending'&&!l.reminder_ready?'<button type="button" class="ticket-btn" data-res-whatsapp-link="'+l.id+'">Preparar pago en WhatsApp</button>':'')+(l.status==='pending'&&o.email&&l.email_status==='failed'?'<button type="button" class="ticket-btn" data-res-email="'+l.id+'">Reintentar correo</button>':'')+cancelAction(l,session.is_owner)+'</div></li>').join('');
   var editAction=o.occupancy_status==='cancelled'?'':'<button type="button" class="ticket-btn primary" data-res-edit-open>Editar reserva</button>';
-  shell(o.name,(saved?'<div class="reservation-receipt-saved">'+receiptButton(saved)+'</div>':'')+'<div class="reservation-detail-meta">'+pill(o)+'<span>Plazas: '+esc(occupancy[o.occupancy_status])+'</span><span>'+esc(o.event_title)+' · '+Number(o.ticket_quantity)+' personas · #'+esc(o.redsys_order)+'</span>'+
+  shell(o.name,(saved?'<div class="reservation-receipt-saved">'+receiptButton(saved)+'</div>':'')+'<div class="reservation-detail-meta">'+pill(o)+(o.occupancy_status==='cancelled'?'':'<span>Plazas: '+esc(occupancy[o.occupancy_status])+'</span>')+'<span>'+esc(o.event_title)+' · '+Number(o.ticket_quantity)+' personas · #'+esc(o.redsys_order)+'</span>'+
    (o.reservation_time?'<span>Hora de la reserva <time datetime="'+esc(o.reservation_time)+'">'+esc(o.reservation_time)+'</time></span>':'')+'<span>'+esc(o.phone)+(o.email?' · '+esc(o.email):'')+'</span></div>'+
+   (o.occupancy_status==='cancelled'?cancellationNote(data.history):'')+
    '<section class="reservation-history"><h3>Menús reservados</h3>'+data.items.map(i=>{
     var named=(data.attendees||[]).filter(a=>Number(a.order_item_id)===Number(i.id)&&a.attendee_name).map(a=>esc(a.attendee_name));
     return '<p>'+Number(i.quantity)+' × '+esc(i.ticket_type_name)+' · '+(Number(i.unit_price_cents)===0?'Invitación · '+money(0):money(i.unit_price_cents)+' por persona · '+money(i.total_cents))+(named.length?'<small class="reservation-named-guests">'+named.join(' · ')+'</small>':'')+'</p>';
-   }).join('')+'</section><div class="reservation-balance">'+[['Total reserva',o.total_cents],['Pagado',o.paid_cents],['Pendiente',o.outstanding_cents]].map(([l,v])=>'<div><span>'+l+'</span><strong>'+money(v)+'</strong></div>').join('')+'</div>'+
-   (Number(o.refunded_cents)?'<p>Devoluciones registradas: '+money(o.refunded_cents)+'</p>':'')+(Number(o.credit_cents)||Number(o.review_cents)?'<p class="is-error">Pago que requiere revisión: '+money(o.review_cents||o.credit_cents)+'. Revisa el historial antes de registrar nuevos cobros.</p>':'')+
+   }).join('')+'</section><div class="reservation-balance">'+[['Total reserva',o.total_cents],['Pagado',o.paid_cents],o.occupancy_status==='cancelled'?['Devuelto',o.refunded_cents]:['Pendiente',o.outstanding_cents]].map(([l,v])=>'<div><span>'+l+'</span><strong>'+money(v)+'</strong></div>').join('')+'</div>'+
+   (o.occupancy_status!=='cancelled'&&Number(o.refunded_cents)?'<p>Devoluciones registradas: '+money(o.refunded_cents)+'</p>':'')+(Number(o.credit_cents)||Number(o.review_cents)?'<p class="is-error">Pago que requiere revisión: '+money(o.review_cents||o.credit_cents)+'. Revisa el historial antes de registrar nuevos cobros.</p>':'')+
    (Number(data.withdrawn_cents)?'<p class="reservation-processing">Enlace desactivado. Redsys aún debe resolver '+money(data.withdrawn_cents)+'. Puedes preparar otra solicitud. Si llega el cobro anterior, se cancelará la nueva solicitud. Si se descarta, se habilitará el nuevo enlace.</p>':Number(data.processing_cents)?'<p class="reservation-processing">Hay '+money(data.processing_cents)+' en curso en la pasarela. Ese importe queda reservado hasta que se confirme el resultado.</p>':'')+
    (splitBalance?'<p class="reservation-processing">Hay enlaces activos por otros importes. Revísalos en «Enlaces de pago» antes de solicitar el saldo completo.</p>':'')+
    '<div class="reservation-row-actions">'+(!closed?'<button type="button" class="ticket-btn" data-res-whatsapp>Confirmación por WhatsApp</button>':'')+payByChat+
-   (canPay?'<button type="button" class="ticket-btn primary" data-res-operation="payments">Registrar pago manual</button><button type="button" class="ticket-btn" data-res-operation="links">Generar enlace de pago</button>':'')+(!closed?'<button type="button" class="text-action" data-res-operation="cancel">Cancelar reserva</button>':'')+(session.is_owner&&Number(o.paid_cents)>0?'<button type="button" class="text-action" data-res-operation="refunds">Registrar devolución</button>':'')+(o.economic_status==='paid'&&!closed?'<a class="ticket-btn" target="_blank" rel="noopener" href="/entradas/pedido/?token='+encodeURIComponent(o.public_token)+'">Ver entradas</a>':'')+'<button type="button" class="text-action" data-res-refresh>Actualizar ficha</button></div><div data-res-operation-form></div>'+
+   (canPay?'<button type="button" class="ticket-btn primary" data-res-operation="payments">Registrar pago manual</button><button type="button" class="ticket-btn" data-res-operation="links">Generar enlace de pago</button>':'')+(canCancel(o)?'<button type="button" class="text-action" data-res-operation="cancel">Cancelar reserva</button>':'')+(session.is_owner&&Number(o.paid_cents)>0?'<button type="button" class="text-action" data-res-operation="refunds">Registrar devolución</button>':'')+(o.economic_status==='paid'&&!closed?'<a class="ticket-btn" target="_blank" rel="noopener" href="/entradas/pedido/?token='+encodeURIComponent(o.public_token)+'">Ver entradas</a>':'')+'<button type="button" class="text-action" data-res-refresh>Actualizar ficha</button></div><div data-res-operation-form></div>'+
    '<section class="reservation-history"><h3>Historial de pagos</h3>'+(payments?'<div class="reservation-table-wrap"><table class="reservation-table reservation-ledger"><thead><tr><th>Fecha y hora</th><th>Método</th><th>Importe</th><th>Referencia / notas</th>'+(withReceipts?'<th>Justificante</th>':'')+'</tr></thead><tbody>'+payments+'</tbody></table></div>':'<p>No se ha registrado ningún pago.</p>')+'</section>'+
    '<section class="reservation-history"><h3>Enlaces de pago</h3>'+(links?'<ul class="reservation-links">'+links+'</ul>':'<p>No hay enlaces de pago.</p>')+'</section>'+
    '<section class="reservation-history"><h3>Observaciones internas</h3><p>'+esc(o.cash_payment_notes||'Sin observaciones.')+'</p></section><details class="reservation-history"><summary>Actividad de la reserva</summary>'+data.history.map(h=>'<p><time>'+esc(h.created_at)+'</time> · '+esc(h.actor)+' · '+esc(({reservation_email_requested:'Correo de reserva solicitado',reservation_created:'Reserva creada',reservation_updated:'Reserva modificada',reservation_payment_recorded:'Pago manual registrado',reservation_online_payment_confirmed:'Pago online confirmado',reservation_payment_link_created:'Enlace creado',reservation_cancelled:'Reserva cancelada',reservation_refund_recorded:'Devolución registrada',reservation_payment_link_cancelled:'Enlace cancelado',reservation_link_withdrawn:'Enlace desactivado a la espera de Redsys',reservation_payment_attempt_reconciled:'Intento cerrado tras comprobación en Redsys',reservation_online_payment_review:'Pago online pendiente de revisión'})[h.action]||h.action)+'</p>').join('')+'</details>',editAction);
@@ -682,6 +756,7 @@ function init(options){
   });
  }
  function operation(kind,data){
+  if(kind==='cancel'){cancelReservation(data);return;}
   var o=data.order,box=modal.querySelector('[data-res-operation-form]'),scope=kind+'-'+o.id,previous=cached(scope).body||{};
   if(kind==='links'&&!availableForLink(data)){
    box.replaceChildren();
@@ -696,10 +771,10 @@ function init(options){
    sessionStorage.removeItem('perigallo-reservation-'+scope);
   }
   var amount=kind==='refunds'?Number(o.paid_cents):kind==='links'?availableForLink(data):Math.max(0,Number(o.outstanding_cents)-Number(data.processing_cents));
-  var label={payments:'Registrar pago manual',links:'Generar enlace de pago',refunds:'Registrar devolución',cancel:'Cancelar reserva'}[kind];
+  var label={payments:'Registrar pago manual',links:'Generar enlace de pago',refunds:'Registrar devolución'}[kind];
   var concept=kind==='payments'?'<label data-res-cash-purpose>Concepto<select name="cash_purpose"><option value="">Pago en efectivo</option>'+
    Object.entries(cashPurposes).map(([key,title])=>'<option value="'+key+'">'+title+'</option>').join('')+'</select></label>':'';
-  box.innerHTML='<form class="admin-cash-order-form reservation-operation"><h3 class="admin-form-span">'+label+'</h3>'+(kind==='cancel'?'<p class="admin-form-span">Se liberarán las plazas. Los pagos recibidos se conservan y no se devuelve dinero automáticamente.</p><label class="admin-form-span">Motivo<textarea name="reason" required maxlength="1000"></textarea></label>':field('Importe (€)','amount_euros',previous.amount_euros||(amount/100).toFixed(2),'required min="0.01" step="0.01"','number')+(kind==='links'?'<p class="admin-form-span">'+(Number(data.withdrawn_cents)?'Puedes compartir el enlace ahora. No permitirá pagar mientras siga pendiente el intento anterior.':'Puedes enviar el enlace desde la app de WhatsApp o copiarlo. El correo es opcional.')+'</p>'+(o.email?'<label class="admin-form-span reservation-confirm"><input type="checkbox" name="send_email" checked> Enviar también por correo a '+esc(o.email)+'</label>':'')+(!Number(o.is_test)?'<label class="admin-form-span reservation-confirm"><input type="checkbox" name="send_reminder" checked> '+(o.email?'Enviar un recordatorio por correo a las 72 h si sigue pendiente':'Preparar un recordatorio de WhatsApp a las 72 h de crear el enlace. El envío es manual.')+'</label>':'')+field('Fecha límite opcional · En blanco, hasta que se pague','expires_at','','','datetime-local'):methodSelect()+concept+field('Fecha y hora del movimiento','paid_at','','','datetime-local')+field('Referencia o justificante','reference','','maxlength="190"')+'<label class="admin-form-span">Observaciones<textarea name="notes" maxlength="1000"></textarea></label>')+(kind==='payments'?'<p class="admin-form-span" data-res-payment-help></p>':'')+(kind==='refunds'?'<label class="admin-form-span reservation-confirm"><input type="checkbox" name="confirmed" required> Confirmo que ya he realizado esta devolución fuera de la aplicación.</label>':''))+
+  box.innerHTML='<form class="admin-cash-order-form reservation-operation"><h3 class="admin-form-span">'+label+'</h3>'+field('Importe (€)','amount_euros',previous.amount_euros||(amount/100).toFixed(2),'required min="0.01" step="0.01"','number')+(kind==='links'?'<p class="admin-form-span">'+(Number(data.withdrawn_cents)?'Puedes compartir el enlace ahora. No permitirá pagar mientras siga pendiente el intento anterior.':'Puedes enviar el enlace desde la app de WhatsApp o copiarlo. El correo es opcional.')+'</p>'+(o.email?'<label class="admin-form-span reservation-confirm"><input type="checkbox" name="send_email" checked> Enviar también por correo a '+esc(o.email)+'</label>':'')+(!Number(o.is_test)?'<label class="admin-form-span reservation-confirm"><input type="checkbox" name="send_reminder" checked> '+(o.email?'Enviar un recordatorio por correo a las 72 h si sigue pendiente':'Preparar un recordatorio de WhatsApp a las 72 h de crear el enlace. El envío es manual.')+'</label>':'')+field('Fecha límite opcional · En blanco, hasta que se pague','expires_at','','','datetime-local'):methodSelect()+concept+field('Fecha y hora del movimiento','paid_at','','','datetime-local')+field('Referencia o justificante','reference','','maxlength="190"')+'<label class="admin-form-span">Observaciones<textarea name="notes" maxlength="1000"></textarea></label>')+(kind==='payments'?'<p class="admin-form-span" data-res-payment-help></p>':'')+(kind==='refunds'?'<label class="admin-form-span reservation-confirm"><input type="checkbox" name="confirmed" required> Confirmo que ya he realizado esta devolución fuera de la aplicación.</label>':'')+
    '<div class="admin-cash-form-actions admin-form-span"><button type="submit" class="ticket-btn primary">'+label+'</button><button type="button" class="ticket-btn" data-res-operation-close>Cerrar</button></div></form>';
   var f=box.querySelector('form');for(var [k,v]of Object.entries(previous)){var el=f.elements.namedItem(k);if(el){if(el.type==='checkbox')el.checked=!!v;else el.value=v;}}f.querySelector('[data-res-operation-close]').onclick=()=>box.replaceChildren();f.querySelector('input,textarea')?.focus();
   if(kind==='payments'){
@@ -735,7 +810,17 @@ function init(options){
    else showDetail(data);
   }catch(e){options.error(e.message);}
  }
+ var openingCancellation=false;
  root.addEventListener('click',e=>{
+  var cancel=e.target.closest('[data-reservation-cancel]');
+  if(cancel){
+   if(openingCancellation)return;
+   openingCancellation=cancel.disabled=true;
+   read('/api/admin/reservations/'+Number(cancel.dataset.reservationCancel)).then(data=>{
+    if(cancel.isConnected&&!modal)cancelReservation(data);
+   }).catch(err=>options.error(err.message)).finally(()=>{openingCancellation=cancel.disabled=false;});
+   return;
+  }
   var b=e.target.closest('[data-reservation-open],[data-reservation-edit]');
   if(b)open(Number(b.dataset.reservationOpen||b.dataset.reservationEdit),b.hasAttribute('data-reservation-edit'));
  });
