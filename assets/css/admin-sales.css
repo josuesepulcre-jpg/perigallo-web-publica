@@ -1,0 +1,125 @@
+/* Vista de ventas por evento. */
+[data-admin-sales-page] {container-type:inline-size}
+body.admin-backoffice-page [data-admin-sales-page] .admin-page-heading {
+  margin-bottom:16px;padding-bottom:18px;align-items:center;gap:14px
+}
+body.admin-backoffice-page [data-admin-sales-page] .admin-page-heading h1 {font-size:clamp(2rem,3.4cqw,3rem)}
+body.admin-backoffice-page [data-admin-sales-page] :is(.admin-sales-actions,.admin-order-toolbar) .ticket-btn {
+  padding:10px 14px;min-height:42px;letter-spacing:normal;white-space:normal
+}
+[data-admin-sales-page] :is(.admin-sales-actions,.admin-order-toolbar) .ticket-btn::after {display:none}
+.sales-jump {display:none}
+.sales-filters {scroll-margin-top:78px}
+[data-admin-sales-page] .admin-order-toolbar:has([data-open-sheets]) {display:flex;align-items:end}
+[data-admin-sales-page] .admin-page-heading p,[data-admin-sales-page] .admin-sales-event-context {display:none}
+[data-admin-sales-page] .admin-sales-summary[hidden],.sale-info[hidden] {display:none}
+[data-admin-sales-page] .admin-sales-summary {
+  grid-template-columns:repeat(4,minmax(0,1fr))!important;
+  margin-bottom:22px;
+}
+.sales-totals,.sales-breakdown,.sales-breakdown>div {grid-column:1/-1}
+.sales-totals,.sales-breakdown>div {display:grid;grid-template-columns:repeat(3,minmax(0,1fr))}
+.sales-breakdown>div {grid-template-columns:repeat(4,minmax(0,1fr))}
+[data-admin-sales-page] .admin-sales-summary article {
+  min-height:0;gap:6px;min-width:0;padding:14px 18px;
+  border:0;border-right:1px solid var(--pg-border)
+}
+[data-admin-sales-page] .admin-sales-summary article:last-child {border-right:0}
+[data-admin-sales-page] .admin-sales-summary span,.sales-filters label {
+  font-size:.72rem;letter-spacing:.03em;text-transform:none;color:var(--pg-gold-l);font-weight:500;
+}
+[data-admin-sales-page] .admin-sales-summary strong {font-size:clamp(1.25rem,2cqw,1.65rem);font-variant-numeric:tabular-nums}
+[data-admin-sales-page] .admin-sales-summary small {font-size:.73rem}
+.sales-breakdown {border-top:1px solid var(--pg-border)}
+.sales-breakdown summary {padding:11px 18px;cursor:pointer;color:var(--pg-gold-l);font-size:.8rem}
+.sales-breakdown summary:hover,.sale-toggle:hover {color:var(--pg-cream)}
+.sales-filters {display:grid;grid-template-columns:1.55fr 1fr 1fr 1fr auto;align-items:end;gap:12px;margin-bottom:12px}
+.sales-filters label {display:grid;gap:7px;min-width:0}
+.sales-filters :is(input,select,button) {
+  box-sizing:border-box;min-width:0;width:100%;height:42px;padding:0 10px;
+  font:inherit;font-size:.84rem;letter-spacing:normal;color:var(--pg-cream);
+  background:var(--pg-surface);border:1px solid var(--pg-border);color-scheme:dark;
+}
+.sales-filters button {background:none;cursor:pointer;color:var(--pg-gold-l);font-size:.8rem}
+.sales-filters button:disabled {color:var(--pg-muted);opacity:.65;cursor:default}
+.sales-filters button:enabled:hover,.sale-tools .text-action:hover {border-color:var(--pg-gold);background:rgba(207,187,136,.13)}
+:is(.sales-filters,.sale-row,.sales-breakdown) :focus-visible {outline:2px solid var(--pg-gold);outline-offset:3px}
+[data-admin-sales-page] [data-admin-orders-status] {font-size:.82rem;margin-bottom:10px}
+[data-admin-whatsapp-template-status] {margin-top:16px;line-height:1.6}
+.sale-row {
+  display:grid;grid-template-columns:minmax(0,1.6fr) minmax(0,.82fr) minmax(0,1fr) minmax(0,.82fr) auto;
+  align-items:center;gap:8px 18px;padding:15px 18px;
+  background:var(--pg-surface);border:1px solid var(--pg-border);border-top:0;
+  color:var(--pg-cream);font-size:.9rem;line-height:1.4;overflow-wrap:anywhere;
+}
+.sale-row:hover,.sale-row:focus-within {background:color-mix(in srgb,var(--pg-surface),white 3%)}
+.sale-row:has(.sale-toggle[aria-expanded=true]) {box-shadow:inset 3px 0 var(--pg-gold)}
+.sale-row>div,.sale-info>div {min-width:0}
+.sale-row strong {font-size:.92rem;font-weight:550}
+.sale-row small {display:block;color:var(--pg-muted);font-size:.77rem;line-height:1.45;margin-top:3px}
+.sale-buyer small,.sale-money {font-variant-numeric:tabular-nums}
+.sale-reference {display:inline-block;margin-left:5px;color:var(--pg-muted)}
+.sale-money {text-align:right}
+.sale-money strong {font-size:1rem}
+.sale-money .sale-due {color:#ebc77f;font-weight:550}
+.sale-state :is(.reservation-badge,.status-pill) {
+  display:inline-flex;align-items:center;gap:7px;font:500 .78rem/1.35 var(--body-font,Geist,Arial,sans-serif);
+  padding:0;border:0;text-transform:none;letter-spacing:normal;white-space:normal;
+}
+.sale-state :is(.reservation-badge,.status-pill)::before {
+  content:"";height:7px;width:7px;flex:none;border-radius:50%;background:currentColor
+}
+.sale-state :is([data-state=pending],.status-pending,.status-door_pending) {color:#ebc77f}
+.sale-state :is([data-state=paid],.status-paid) {color:#a7d7b6}
+.sale-state [data-state=partial] {color:#a8cded}
+.sale-tools {display:flex;align-items:center;justify-content:end;gap:10px}
+.sale-tools .text-action,.sale-toggle,[data-admin-sales-page] .sale-info .text-action {
+  display:inline-flex;align-items:center;justify-content:center;min-height:38px;cursor:pointer;
+  font:500 .8rem/1.3 var(--body-font,Geist,Arial,sans-serif);text-transform:none;
+  letter-spacing:normal;white-space:normal;text-align:center;text-decoration:none;
+}
+.sale-tools .text-action {min-width:155px;border:1px solid #82795e;color:var(--pg-gold-l);padding:0 10px}
+.sale-toggle {background:none;border:0;color:var(--pg-muted);gap:10px;padding:0 5px}
+.sale-toggle::after {content:"";width:6px;height:6px;border:solid currentColor;border-width:0 1.5px 1.5px 0;transform:translateY(-2px) rotate(45deg)}
+.sale-toggle[aria-expanded=true]::after {transform:translateY(2px) rotate(225deg)}
+.sale-info,.sale-notices {grid-column:1/-1}
+.sale-info {display:grid;grid-template-columns:1.3fr 1fr 1fr;gap:12px 20px;border-top:1px solid var(--pg-border);margin-top:5px;padding-top:10px}
+.sale-info small {display:grid}
+.sale-info small.admin-order-delivery {display:flex;flex-direction:column}
+.sale-info small strong {font-size:inherit}
+.sale-notices {display:flex;gap:6px 16px;flex-wrap:wrap}
+.sale-notices small {color:#ffb6a8;margin:0}
+[data-admin-sales-page] .sale-info .admin-order-actions {padding-top:8px;justify-content:start;gap:4px 20px}
+[data-admin-sales-page] .sale-info :is([data-reservation-cancel],[data-order-action=cancel]) {color:#f2ada1;margin-left:auto}
+@container (max-width:980px) {
+  .sales-filters {grid-template-columns:repeat(3,minmax(0,1fr)) auto}
+  .sales-query {grid-column:1/-1}
+  .sale-row {grid-template-columns:1.5fr .85fr 1fr .85fr auto;gap:6px 12px;padding:12px}
+  .sale-tools {flex-direction:column;gap:0}
+  .sale-tools .text-action {min-width:0}
+  .sale-info {grid-template-columns:1fr 1fr}
+}
+@container (max-width:760px) {
+  .sales-filters {grid-template-columns:1fr 1fr;gap:10px}
+  [data-admin-sales-page] .admin-order-toolbar>label {flex-basis:100%}
+  [data-admin-sales-page] .admin-order-toolbar:has([data-open-sheets]) {gap:8px;align-items:center}
+  [data-admin-sales-page] .admin-sales-actions {width:100%;display:grid;grid-template-columns:1fr 1fr;gap:8px}
+  [data-admin-sales-page] .admin-sales-actions a {grid-column:1/-1;grid-row:2}
+  body.admin-backoffice-page [data-admin-sales-page] :is(.admin-sales-actions,.admin-order-toolbar) .ticket-btn {padding:8px;font-size:.76rem}
+  .sales-jump {display:inline-flex;align-items:center;min-height:42px;color:var(--pg-gold-l);font-size:.77rem;margin-left:auto}
+  [data-admin-sales-page] .admin-sales-summary .reservation-attendance span {min-height:0}
+  [data-admin-sales-page] .admin-sales-summary {margin-bottom:14px}
+  .sales-filters :is(input,select) {font-size:1rem}
+  [data-admin-sales-page] .admin-sales-summary,.sales-breakdown>div,.admin-sales-summary .reservation-attendance {grid-template-columns:repeat(2,minmax(0,1fr))!important}
+  [data-admin-sales-page] .admin-sales-summary article {padding:10px;border-bottom:1px solid var(--pg-border)}
+  [data-admin-sales-page] .admin-sales-summary .sales-totals article {padding:10px 6px}
+  [data-admin-sales-page] .admin-sales-summary .sales-totals strong {font-size:clamp(.94rem,4cqw,1.2rem)}
+  .sales-totals small {display:none}
+  .sale-row {grid-template-columns:minmax(0,1.4fr) minmax(0,1fr);gap:12px}
+  .sale-places,.sale-reference {display:inline-block;margin-left:5px;color:var(--pg-muted)}
+.sale-money {text-align:right}
+  .sale-tools {grid-column:1/-1;flex-direction:row;justify-content:space-between;gap:10px}
+  .sale-tools .text-action,.sale-toggle {min-height:42px}
+  .sale-info {grid-template-columns:minmax(0,1fr)}
+  [data-admin-sales-page] .sale-info :is([data-reservation-cancel],[data-order-action=cancel]) {margin-left:0}
+}
