@@ -21,23 +21,22 @@
  }
 
  function show(d){
-  const resume=d.status==='processing'&&d.can_resume;
-  title.textContent=d.status==='paid'?'Pago confirmado':'Tu reserva en Perigallo';
+  title.textContent=d.status==='paid'?'Pago confirmado':d.status==='processing'?'Estamos comprobando tu pago':'Tu reserva en Perigallo';
   document.querySelector('[data-payment-event]').textContent=d.event_title;
   document.querySelector('[data-payment-reference]').textContent='Reserva #'+d.reference;
   document.querySelector('[data-payment-amount]').textContent=money(d.amount_cents);
   const message={
    pending:d.retry?'El intento anterior no se completó. Puedes usar este mismo enlace. Si el banco rechazó la tarjeta, utiliza otra.':'Puedes volver a este enlace hasta completar el pago.',
-   processing:resume?'Si saliste sin pagar, puedes retomar el pago. Si ya lo autorizaste o lo ves pendiente en tu banco, espera la confirmación y no lo repitas.':'Estamos esperando la confirmación de Redsys sobre el intento anterior. Esta página se actualizará sola. Si ya has pagado, no repitas el pago.',
+   processing:'Esperamos la respuesta del banco. No repitas el pago. Esta página se actualiza sola. Si cerraste la pasarela o la espera se alarga, contacta con Perigallo e indica tu número de reserva.',
    paid:'Este pago ya está registrado en tu reserva. No tienes que hacer nada más.',
    expired:'Este enlace ha caducado. Contacta con Perigallo si necesitas ayuda.',
    cancelled:'Este enlace se ha cancelado. Contacta con Perigallo si necesitas ayuda.',
    failed:'No se pudo confirmar el pago. Contacta con Perigallo antes de volver a pagar.'
   }[d.status];
   if(status.textContent!==message)status.textContent=message||'Estamos comprobando tu pago.';
-  button.hidden=d.status!=='pending'&&!resume;
-  button.textContent=resume?'Retomar pago':d.retry?'Reintentar pago':'Pagar '+money(d.amount_cents)+' con tarjeta';
-  button.disabled=false;
+  button.hidden=d.status!=='pending';
+  button.textContent=d.retry?'Reintentar pago':'Pagar '+money(d.amount_cents)+' con tarjeta';
+  button.disabled=button.hidden;
   if(d.status==='processing')timer=setTimeout(load,5000);
  }
 

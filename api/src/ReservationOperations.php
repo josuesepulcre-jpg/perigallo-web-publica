@@ -627,17 +627,15 @@ trait ReservationOperations
         $l=$q->fetch();
         if(!$l||str_starts_with($token,'group:'))throw new RuntimeException('Enlace no encontrado.',404);
         $status=$l['status'];
-        $resume=false;
         if($l['cancellation_reason']===self::EARLIER_CAPTURE)$status='paid';
         elseif($status!=='paid'&&$l['cancellation_reason']!==null)$status='cancelled';
         elseif(in_array($status,['pending','processing'],true)){
             $order=['status'=>$l['order_state'],'reservation_expires_at'=>$l['reservation_expires_at']];
             if(!$this->reservationActive($order)||$this->reservationLinkExpired($l))$status='expired';
-            elseif($status==='processing')$resume=!empty($l['attempt_id']);
-            elseif($this->reservationWithdrawnCents((int)$l['order_id'])>0)$status='processing';
+            elseif($status==='pending'&&$this->reservationWithdrawnCents((int)$l['order_id'])>0)$status='processing';
         }
         return ['reference'=>$l['redsys_order'],'event_title'=>$l['event_title'],'amount_cents'=>(int)$l['amount_cents'],
-            'status'=>$status,'expires_at'=>$l['expires_at'],'can_resume'=>$resume,
+            'status'=>$status,'expires_at'=>$l['expires_at'],'can_resume'=>false,
             'retry'=>$status==='pending'&&!empty($l['attempt_id'])];
     }
 
@@ -664,26 +662,21 @@ trait ReservationOperations
     /** Caller holds the order and the child link in the same transaction. */
     private function reservationCheckout(array $o,array $l,string $returnPath): array
     {
+        // Only the transaction that creates the attempt may issue its signed form.
+        // Redsys treats a second redirect with the same order as SIS0051.
+        if($l['status']!=='pending')throw new RuntimeException('Estamos comprobando el intento anterior. No repitas el pago.',409);
         $id=(int)$o['id'];
         $f=$this->reservationFinance($o,$this->reservationPayments($id));
         $amount=(int)$l['amount_cents'];
         if($amount>$f['outstanding_cents'])throw new RuntimeException('El saldo ha cambiado. Solicita un enlace actualizado.',409);
-        if($l['status']==='processing'){
-            // Opening another tab cannot create another order, even after a timeout.
-            $q=$this->pdo->prepare('SELECT redsys_order FROM payment_attempts WHERE id=? AND order_id=? AND reservation_link_id=? AND status="created" AND amount_cents=? AND environment=?');
-            $q->execute([$l['attempt_id'],$id,$l['id'],$amount,env_value('REDSYS_ENV','test')]);
-            $number=$q->fetchColumn();
-            if(!$number)throw new RuntimeException('Estamos comprobando el intento anterior.',409);
-        }else{
-            if($this->reservationWithdrawnCents($id)>0)throw new RuntimeException('Estamos comprobando el pago anterior. No repitas el pago.',409);
-            if($amount>$f['outstanding_cents']-$this->reservationHolds($id))throw new RuntimeException('Hay otro pago en curso. Espera su confirmación.',409);
-            $number=$this->nextRedsysOrder();
-            $this->pdo->prepare('INSERT INTO payment_attempts (order_id,redsys_order,environment,amount_cents,currency,signature_version,payment_method,status,reservation_link_id,created_at,updated_at) VALUES (?,?,?,?,?,?,"card","created",?,NOW(),NOW())')
-                ->execute([$id,$number,env_value('REDSYS_ENV','test'),$amount,$o['currency'],env_value('REDSYS_SIGNATURE_VERSION','HMAC_SHA256_V1'),$l['id']]);
-            $attempt=(int)$this->pdo->lastInsertId();
-            $this->pdo->prepare('UPDATE ticket_reservation_links SET attempt_id=?,status="processing",updated_at=NOW() WHERE id=?')->execute([$attempt,$l['id']]);
-            $this->pdo->prepare('UPDATE ticket_orders SET status="payment_processing",order_status="confirmed",reservation_expires_at=NULL,updated_at=NOW() WHERE id=?')->execute([$id]);
-        }
+        if($this->reservationWithdrawnCents($id)>0)throw new RuntimeException('Estamos comprobando el pago anterior. No repitas el pago.',409);
+        if($amount>$f['outstanding_cents']-$this->reservationHolds($id))throw new RuntimeException('Hay otro pago en curso. Espera su confirmación.',409);
+        $number=$this->nextRedsysOrder();
+        $this->pdo->prepare('INSERT INTO payment_attempts (order_id,redsys_order,environment,amount_cents,currency,signature_version,payment_method,status,reservation_link_id,created_at,updated_at) VALUES (?,?,?,?,?,?,"card","created",?,NOW(),NOW())')
+            ->execute([$id,$number,env_value('REDSYS_ENV','test'),$amount,$o['currency'],env_value('REDSYS_SIGNATURE_VERSION','HMAC_SHA256_V1'),$l['id']]);
+        $attempt=(int)$this->pdo->lastInsertId();
+        $this->pdo->prepare('UPDATE ticket_reservation_links SET attempt_id=?,status="processing",updated_at=NOW() WHERE id=?')->execute([$attempt,$l['id']]);
+        $this->pdo->prepare('UPDATE ticket_orders SET status="payment_processing",order_status="confirmed",reservation_expires_at=NULL,updated_at=NOW() WHERE id=?')->execute([$id]);
         $q=$this->pdo->prepare('SELECT e.* FROM events e JOIN ticket_order_items i ON i.event_id=e.id WHERE i.order_id=? LIMIT 1');
         $q->execute([$id]);
         return $this->redsysForm($number,$amount,$q->fetch(),$o['public_token'],'card',$returnPath);

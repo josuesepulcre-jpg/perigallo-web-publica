@@ -125,7 +125,7 @@ trait ReservationGroupPayments
     private function groupAttempt(int $group, string $key): ?array
     {
         if ($key==='') return null;
-        $q=$this->pdo->prepare('SELECT l.id,l.status,l.attempt_id,l.amount_cents,l.request_hash,l.cancellation_reason,c.payer_alias
+        $q=$this->pdo->prepare('SELECT l.status,l.amount_cents
             FROM ticket_reservation_contributions c JOIN ticket_reservation_links l ON l.id=c.link_id
             WHERE c.group_id=? AND c.request_digest=?');
         $q->execute([$group,hash('sha256',$key)]);
@@ -157,7 +157,7 @@ trait ReservationGroupPayments
                 'event_title'=>$event['title'],'starts_at'=>$event['starts_at'],'places'=>(int)$event['places'],
                 'payments'=>$payments,'other_cents'=>$balance['paid_cents']-array_sum(array_column($payments,'amount_cents')),
                 'mine'=>$mine?['status'=>$mine['status'],'amount_cents'=>(int)$mine['amount_cents'],
-                    'can_resume'=>$mine['status']==='processing'&&!$mine['cancellation_reason']&&!$balance['paused']&&!$balance['closed']]:null
+                    'can_resume'=>false]:null
             ];
         });
     }
@@ -166,22 +166,19 @@ trait ReservationGroupPayments
     {
         $key=is_string($data['request_id']??null)?$data['request_id']:'';
         if (!preg_match('/^[a-f0-9]{32}$/D',$key)) throw new InvalidArgumentException('Actualiza la página para continuar.');
-        $resume=($data['resume']??false)===true;
-        $amount=0;
-        $alias='';
-        if (!$resume) {
-            $alias=is_string($data['alias']??null)?trim(preg_replace('/\s+/u',' ',$data['alias'])??''):'';
-            if (preg_match('/[0-9]{6}/',preg_replace('/[^0-9]/','',$alias))||!preg_match("/^[\p{L}\p{M}][\p{L}\p{M}0-9 .&'’\-]{0,39}$/uD",$alias)) {
-                throw new InvalidArgumentException('Escribe un nombre o alias de hasta 40 caracteres, sin teléfono ni correo.');
-            }
-            $raw=$data['amount_euros']??null;
-            if (!is_string($raw)||!preg_match('/^\d{1,8}(?:[.,]\d{1,2})?$/D',$raw)||($amount=$this->cashDiscountCents($raw))<1) {
-                throw new InvalidArgumentException('Indica un importe positivo con un máximo de dos decimales.');
-            }
+        // Older clients may still request a second redirect.
+        if (($data['resume']??false)===true) throw new RuntimeException('Actualiza el saldo antes de continuar. No repitas el pago.',409);
+        $alias=is_string($data['alias']??null)?trim(preg_replace('/\s+/u',' ',$data['alias'])??''):'';
+        if (preg_match('/[0-9]{6}/',preg_replace('/[^0-9]/','',$alias))||!preg_match("/^[\p{L}\p{M}][\p{L}\p{M}0-9 .&'’\-]{0,39}$/uD",$alias)) {
+            throw new InvalidArgumentException('Escribe un nombre o alias de hasta 40 caracteres, sin teléfono ni correo.');
+        }
+        $raw=$data['amount_euros']??null;
+        if (!is_string($raw)||!preg_match('/^\d{1,8}(?:[.,]\d{1,2})?$/D',$raw)||($amount=$this->cashDiscountCents($raw))<1) {
+            throw new InvalidArgumentException('Indica un importe positivo con un máximo de dos decimales.');
         }
         $this->redsys->assertConfigured();
         $id=(int)$this->groupByToken($token)['order_id'];
-        return $this->reservationTransaction(function () use ($id,$token,$key,$alias,$amount,$resume) {
+        return $this->reservationTransaction(function () use ($id,$token,$key,$alias,$amount) {
             // Lock the canonical order before the first snapshot read, as for individual links.
             $o=$this->reservationLock($id);
             if (!empty($o['is_test']) && env_value('PAYMENT_ENVIRONMENT','sandbox')!=='sandbox') throw new RuntimeException('Este enlace es de prueba.',409);
@@ -191,26 +188,20 @@ trait ReservationGroupPayments
             if ($balance['closed']||$balance['paused']) throw new RuntimeException('El grupo ya no admite pagos. Revisa el saldo.',409);
             $link=$this->groupAttempt($group,$key);
             $hash=$this->reservationHash([$group,$amount,$alias]);
-            if ($link) {
-                if ((!$resume&&$link['request_hash']!==$hash)||$link['status']!=='processing'||$link['cancellation_reason']) {
-                    throw new RuntimeException('Este intento ya tiene un resultado o corresponde a otro pago. Actualiza el saldo.',409);
-                }
-            } else {
-                if ($resume) throw new RuntimeException('No se encontró el pago en curso.',409);
-                if ($amount>$balance['available_cents']) throw new RuntimeException('Ha cambiado el saldo disponible. Revisa tu importe.',409);
-                $q=$this->pdo->prepare('SELECT COUNT(*) FROM ticket_reservation_contributions
-                    WHERE group_id=? AND created_at>=DATE_SUB(NOW(),INTERVAL 1 MINUTE)');
-                $q->execute([$group]);
-                if ((int)$q->fetchColumn()>=60) throw new RuntimeException('Hay muchos intentos seguidos. Espera un minuto.',429);
-                // Internal child links cannot be opened through the fixed-price public endpoint.
-                $this->pdo->prepare('INSERT INTO ticket_reservation_links
-                    (order_id,public_token,amount_cents,currency,expires_at,reservation_expiry_snapshot,idempotency_key,request_hash,created_by,created_at,updated_at)
-                    VALUES (?,?,?,?,?,?,?,?,?,NOW(),NOW())')->execute([$id,'group:'.public_token(32),$amount,$o['currency'],
-                        $g['expires_at'],$g['expires_at'],'group:'.hash('sha256',$token.$key),$hash,'Pago en grupo']);
-                $link=['id'=>(int)$this->pdo->lastInsertId(),'status'=>'pending','amount_cents'=>$amount];
-                $this->pdo->prepare('INSERT INTO ticket_reservation_contributions (link_id,group_id,payer_alias,request_digest,created_at)
-                    VALUES (?,?,?,?,NOW())')->execute([$link['id'],$group,$alias,hash('sha256',$key)]);
-            }
+            if ($link) throw new RuntimeException('Ya se ha iniciado esta aportación. Actualiza el saldo antes de continuar.',409);
+            if ($amount>$balance['available_cents']) throw new RuntimeException('Ha cambiado el saldo disponible. Revisa tu importe.',409);
+            $q=$this->pdo->prepare('SELECT COUNT(*) FROM ticket_reservation_contributions
+                WHERE group_id=? AND created_at>=DATE_SUB(NOW(),INTERVAL 1 MINUTE)');
+            $q->execute([$group]);
+            if ((int)$q->fetchColumn()>=60) throw new RuntimeException('Hay muchos intentos seguidos. Espera un minuto.',429);
+            // Internal child links cannot be opened through the fixed-price public endpoint.
+            $this->pdo->prepare('INSERT INTO ticket_reservation_links
+                (order_id,public_token,amount_cents,currency,expires_at,reservation_expiry_snapshot,idempotency_key,request_hash,created_by,created_at,updated_at)
+                VALUES (?,?,?,?,?,?,?,?,?,NOW(),NOW())')->execute([$id,'group:'.public_token(32),$amount,$o['currency'],
+                    $g['expires_at'],$g['expires_at'],'group:'.hash('sha256',$token.$key),$hash,'Pago en grupo']);
+            $link=['id'=>(int)$this->pdo->lastInsertId(),'status'=>'pending','amount_cents'=>$amount];
+            $this->pdo->prepare('INSERT INTO ticket_reservation_contributions (link_id,group_id,payer_alias,request_digest,created_at)
+                VALUES (?,?,?,?,NOW())')->execute([$link['id'],$group,$alias,hash('sha256',$key)]);
             return $this->reservationCheckout($o,$link,'/entradas/pago-grupo/?volver=1#'.$token);
         });
     }
