@@ -87,6 +87,12 @@ try {
         } else json_response(['ok'=>false,'error'=>'Método no permitido.'],405);
         return;
     }
+    if ($method==='POST' && preg_match('#^/admin/orders/([0-9]+)/payment-link-delivery$#',$path,$m)) {
+        header('Cache-Control: private, no-store');
+        AdminAuth::requireCsrf();
+        json_response(['ok'=>true,'deliveries'=>$ticketing()->adminMarkPaymentLink((int)$m[1],read_json_body(),AdminAuth::operatorName())]);
+        return;
+    }
     if ($method==='POST' && preg_match('#^/admin/reservations/([0-9]+)/group(/revoke)?$#',$path,$m)) {
         header('Cache-Control: private, no-store');
         AdminAuth::requireCsrf();

@@ -12,6 +12,7 @@ use RuntimeException;
 final class Ticketing
 {
     use ReservationOperations;
+    use AdminSales;
     use GiftVouchers;
     use SuiteExperienceSales;
     private ?DiscountCodes $discountCodes = null;
@@ -1377,7 +1378,8 @@ final class Ticketing
              ) attendee_data ON attendee_data.order_id = o.id
              ' . $eventWhere . ' ORDER BY o.id DESC ' . $limitSql
         )->fetchAll();
-        return $this->reservationEnrichOrders($orders);
+        $orders = $this->reservationEnrichOrders($orders);
+        return $eventId === null ? $orders : $this->withPaymentLinkDelivery($orders);
     }
 
     public function adminOrderAttendees(int $orderId): array

@@ -439,3 +439,30 @@ test('las solicitudes se pueden leer y filtrar sin pedidos y sin reemplazar el f
   assert.match(detail.innerHTML,/Exterior · Noche/);
   assert.match(detail.innerHTML,/Años juntos<\/dt><dd>0<\/dd>/);
 });
+
+test('el filtro de enlaces distingue los cobros de los envíos y solo muestra saldos activos',()=>{
+ const reservation={...pending,is_reservation:true,sales_channel:'reservation',occupancy_status:'confirmed',
+  economic_status:'partial',paid_cents:3000,outstanding_cents:10000,email_delivery_status:'sent',whatsapp_delivery_status:'delivered'};
+ const link={key:'link:8',amount_cents:10000};
+ const sent={...link,source:'email',sent_at:'2026-12-29 12:15:00'};
+ const orders=[[],[link],[sent],[{...link,email_status:'failed'}],[{...link,email_status:'pending'}],
+  [{...link,processing:true}],[sent,{...link,key:'link:9'}],[{...link,source:'manual',mark_id:4}]]
+  .map((payment_link_deliveries,i)=>({...reservation,payment_link_deliveries,id:i+1,name:'Persona '+(i+1)}));
+ const inputs=[...orders,paid,door,expired,{...orders[0],is_test:1},{...orders[0],occupancy_status:'cancelled'},
+  {...orders[0],occupancy_status:'expired'},{...orders[0],outstanding_cents:0}];
+ assert.deepEqual([...s.salesRows(inputs,'open','link-due','')].map(o=>o.id),[1,2,4,5,7]);
+ assert.deepEqual([...s.salesRows(inputs,'open','link-due','persona 4')].map(o=>o.id),[4]);
+ const render=i=>s.renderOrdersRows([orders[i-1]],false);
+ assert.match(render(1),/Sin enlace/);
+ assert.doesNotMatch(render(1),/data-sale-mark/);
+ assert.match(render(2),/Sin confirmar.*Marcar como enviado/);
+ assert.match(render(3),/Enlace enviado.*Enviado por correo/);
+ assert.doesNotMatch(render(3),/data-sale-mark/);
+ assert.match(render(4),/Envío fallido/);
+ assert.match(render(5),/Revisar envío/);
+ assert.match(s.renderOrdersRows([{...orders[4],payment_link_deliveries:[{...link,email_status:'other_recipient'}]}],false),/Revisar envío.*correo anterior/);
+ assert.match(render(6),/Pago en curso/);
+ assert.match(render(7),/1 de 2 enviados/);
+ assert.match(render(8),/Enlace enviado.*Deshacer marca/);
+ assert.doesNotMatch(s.renderOrdersRows([paid,door,expired],false),/sale-link-label|data-sale-mark/);
+});

@@ -395,6 +395,26 @@
     return order.economic_status || order.payment_status || order.status;
   }
 
+  function paymentLinkState(order) {
+    var links = order.payment_link_deliveries;
+    if (!Array.isArray(links) || !salesBalance(order) || Number(order.is_test)) return null;
+    if (!links.length) return {label:"Sin enlace", pending:true};
+    var sent = links.filter(link => link.source).length;
+    if (sent === links.length) return {label:sent === 1 ? "Enlace enviado" : "Enlaces enviados", sent:true};
+    var waiting = links.filter(link => !link.source && !link.processing);
+    if (!waiting.length) return {label:"Pago en curso"};
+    if (sent) return {label:sent + " de " + links.length + " enviados", pending:true};
+    if (waiting.some(link => link.email_status === "failed")) return {label:"Envío fallido", pending:true, failed:true};
+    if (waiting.some(link => ["pending","other_recipient"].includes(link.email_status))) return {label:"Revisar envío", pending:true};
+    return {label:"Sin confirmar", pending:true};
+  }
+
+  function matchesSalesEconomic(order, key) {
+    if (key === "link-due") return !!paymentLinkState(order)?.pending;
+    if (key === "due") return salesBalance(order) > 0;
+    return !key || salesEconomicState(order) === key;
+  }
+
   function salesText(value) {
     return String(value || "").trim().toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
   }
@@ -415,7 +435,7 @@
     var term = salesText(search);
     var rows = orders.filter(function (order) {
       return salesOrderMatches(order, view) &&
-        (!economic || (economic === "due" ? salesBalance(order) > 0 : salesEconomicState(order) === economic)) &&
+        matchesSalesEconomic(order, economic) &&
         matchesSalesSearch(order, term);
     });
     if (sort === "name") rows.sort((a,b) => String(a.name || "").localeCompare(b.name || "", "es", {sensitivity:"base"}));
@@ -635,6 +655,32 @@
     return '<span class="sale-avatar" aria-hidden="true">' + escapeHtml(letters.toUpperCase() || "?") + '</span>';
   }
 
+  function saleLinkLabel(state) {
+    if (!state) return "";
+    var tone = state.failed ? "failed" : state.sent ? "sent" : state.pending ? "pending" : "processing";
+    return '<small class="sale-link-label" data-tone="' + tone + '" title="Enlace de pago · ' + state.label + '">' + salesIcon("link") + state.label + '</small>';
+  }
+
+  function saleLinkPanel(order, state) {
+    if (!state) return "";
+    var links = order.payment_link_deliveries;
+    var lines = links.map(function (link) {
+      var label = link.key.startsWith("group:") ? "Grupo" : formatMoney(link.amount_cents);
+      if (links.length > 1 && link.key.startsWith("link:")) label = "#" + Number(link.key.slice(5)) + " · " + label;
+      var text = {email:"Enviado por correo", whatsapp:"Recordatorio enviado por WhatsApp", manual:"Envío confirmado manualmente"}[link.source];
+      if (!text) text = link.processing ? "Pago en curso" : link.email_status === "failed" ? "Falló el correo" :
+        link.email_status === "other_recipient" ? "Enviado a un correo anterior" :
+        link.email_status === "pending" ? "Correo pendiente de comprobación" : "Envío sin confirmar";
+      if (link.sent_at) text += " · " + reservationDateText(link.sent_at);
+      var action = !link.source && !link.processing ? "Marcar como enviado" : link.source === "manual" ? "Deshacer marca" : "";
+      return '<div><small>' + label + ' · ' + escapeHtml(text) + '</small>' +
+        (action ? '<button type="button" data-sale-mark="' + escapeHtml(link.key) + '" data-sale-order="' + Number(order.id) + '">' + action + '</button>' : '') + '</div>';
+    }).join("");
+    return '<div class="sale-links"><strong>' + salesIcon("link") + 'Enlace de pago</strong>' +
+      (lines || '<small>No hay un enlace activo para el saldo pendiente.</small>') +
+      '<small role="status" data-link-feedback></small></div>';
+  }
+
   function salePayment(order, balance, method, amount) {
     if (!order.is_reservation || isClosedOrder(order) || isExpiredReservation(order)) {
       if (order.is_reservation && isExpiredReservation(order)) {
@@ -691,6 +737,7 @@
       if (!compact) {
         var quantity = Number(order.ticket_quantity || 0);
         var balance = salesBalance(order);
+        var linkState = paymentLinkState(order);
         var badge = order.is_reservation && window.PerigalloReservations && displayStatus !== "expired"
           ? window.PerigalloReservations.pill(order)
           : '<span class="status-pill status-' + escapeHtml(displayStatus) + '">' + escapeHtml(statusLabel(displayStatus)) + '</span>';
@@ -715,7 +762,7 @@
           '<span class="sale-buyer">' + avatar + '<span><strong>' + name + (Number(order.is_test) ? ' · Prueba' : '') + '</strong>' +
           '<small>' + escapeHtml(order.phone || order.email || "Sin contacto") + '</small></span></span>' +
           '<span class="sale-places"><strong>' + party + '</strong>' + places + '</span>' +
-          '<span class="sale-state" data-kind="' + escapeHtml(closed ? "closed" : status) + '">' + rowBadge + '</span>' +
+          '<span class="sale-state" data-kind="' + escapeHtml(closed ? "closed" : status) + '">' + rowBadge + saleLinkLabel(linkState) + '</span>' +
           '<span class="sale-money"><strong>' + formatMoney(order.total_cents) + '</strong>' +
           (balance && balance !== Number(order.total_cents) ? '<small>Faltan ' + formatMoney(balance) + '</small>' : '') + '</span>' +
           '<span class="sale-chevron">' + salesIcon("next") + '</span>' +
@@ -729,6 +776,7 @@
           '<div class="sale-party"><div>' + salesIcon("users") + party + '</div><div>' + places + '</div></div>' +
           (alerts.length ? '<p class="sale-alert">' + alerts.join(' · ') + '</p>' : '') + paymentNote +
           salePayment(order, balance, paymentMethod + cashStatus, amount) +
+          saleLinkPanel(order, linkState) +
           '<div class="sale-main-action">' + orderPrimaryAction(order) + '</div>' +
           '<details class="sale-extra"><summary>Entrega y datos del pedido</summary><small>' + escapeHtml(order.event_title || "Evento por asignar") + '</small>' +
           metadata + delivery + holded + '</details>' + orderActions(order, true) + '</div></article>';
@@ -905,11 +953,11 @@
         var active = salesRows(state.orders, "open", "", search.value);
         quick.forEach(function (button) {
           var key = button.dataset.quick;
-          var count = key ? active.filter(o => key === "due" ? salesBalance(o) > 0 : salesEconomicState(o) === key).length : active.length;
+          var count = key ? active.filter(o => matchesSalesEconomic(o, key)).length : active.length;
           button.querySelector("span").textContent = count;
           button.setAttribute("aria-pressed", String(view.value === "open" && economic.value === key));
         });
-        var custom = view.value !== "open" || !["","due","paid","invited"].includes(economic.value) || sort.value !== defaultSort;
+        var custom = view.value !== "open" || !["","due","paid","invited","link-due"].includes(economic.value) || sort.value !== defaultSort;
         advanced.classList.toggle("is-custom", custom);
 
       }
@@ -1053,7 +1101,7 @@
         side.hidden = true;
         if (!selectedSalesEvent || !rows.length) {
           list.innerHTML = '<div class="sales-empty">' + (!selectedSalesEvent ? 'Selecciona un evento para consultar sus ventas.' :
-            'No hay pedidos con estos filtros.') + '</div>';
+            economic.value === "link-due" ? "No hay enlaces pendientes con estos filtros." : "No hay pedidos con estos filtros.") + '</div>';
         } else if (calendarMode) {
           list.innerHTML = renderCalendarBookings(rows);
         } else {
@@ -1065,7 +1113,8 @@
           var filtered = activeFilter !== "open" || economic.value || search.value;
           var due = filtered ? rows.reduce((total,row) => total + salesBalance(row), 0) : 0;
           status.textContent = selectedSalesEvent ? rows.length + (rows.length === 1 ? " pedido" : " pedidos") +
-            (due > 0 && activeFilter !== "tests" ? " · " + formatMoney(due) + " por cobrar" : "") : "";
+            (due > 0 && activeFilter !== "tests" ? " · " + formatMoney(due) + " por cobrar" : "") +
+            (economic.value === "link-due" && rows.length ? " · Sin enlace activo o sin envío confirmado. Revisa WhatsApp antes de reenviar." : "") : "";
         }
         root.querySelector("[data-open-sheets]").disabled = !selectedSalesEvent;
         var event = state.events.find(function (item) { return Number(item.id) === selectedSalesEvent; });
@@ -1090,7 +1139,35 @@
           render(search.value, true);
         }).catch(function (error) { if (sequence === salesLoadSequence) renderPageError(error.message); });
       }
-      if(window.PerigalloReservations)window.PerigalloReservations.init({root:root,icon:salesIcon,avatar:saleAvatar,session:sessionData,read:request,request:jsonRequest,chatUrl:nativeChatUrl,selectedEvent:function(){return selectedSalesEvent;},error:renderPageError,onChange:function(data){
+      async function markLink(order, link) {
+        var result = await jsonRequest("/api/admin/orders/" + Number(order.id) + "/payment-link-delivery", "POST", {
+          key:link.key, sent:!link.source, mark_id:link.mark_id, expected_revision:order.reservation_revision
+        });
+        var current = state.orders.find(o => Number(o.id) === Number(order.id));
+        if (current) {
+          current.payment_link_deliveries = result.deliveries;
+          render(search.value);
+        }
+        return result.deliveries;
+      }
+      root.addEventListener("click", async function (event) {
+        var button = event.target.closest("[data-sale-mark]");
+        if (!button) return;
+        var order = state.orders.find(o => Number(o.id) === Number(button.dataset.saleOrder));
+        var link = order?.payment_link_deliveries?.find(item => item.key === button.dataset.saleMark);
+        if (!link) return;
+        button.disabled = true;
+        try {
+          await markLink(order, link);
+          var target = Array.from(root.querySelectorAll("[data-sale-mark]")).find(b =>
+            b.dataset.saleOrder === button.dataset.saleOrder && b.dataset.saleMark === link.key);
+          (target || selectedButton || root.querySelector('[data-quick="link-due"]')).focus({preventScroll:true});
+        } catch (error) {
+          button.disabled = false;
+          button.closest(".sale-links").querySelector("[data-link-feedback]").textContent = error.message;
+        }
+      });
+      if(window.PerigalloReservations)window.PerigalloReservations.init({root:root,markLink:markLink,icon:salesIcon,avatar:saleAvatar,session:sessionData,read:request,request:jsonRequest,chatUrl:nativeChatUrl,selectedEvent:function(){return selectedSalesEvent;},error:renderPageError,onChange:function(data){
         var eventId=Number(data.items?.[0]?.event_id);if(eventId&&eventId!==selectedSalesEvent){salesEvent.value=String(eventId);salesEvent.dispatchEvent(new Event('change'));return;}
         var index=state.orders.findIndex(function(o){return Number(o.id)===Number(data.order.id);});if(index>=0)state.orders[index]=Object.assign({},state.orders[index],data.order);else state.orders.unshift(data.order);render(search.value, true);
       }});
