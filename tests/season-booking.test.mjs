@@ -12,7 +12,7 @@ const plans={
 async function checkout(mode='reserve',valid=true,plan='navidad',christmasOpen=true){
  const listeners={},html={innerHTML:''},status={textContent:''},button={},aside={},sent=[],redirects=[];
  const field=(value,checked=false)=>({value,checked,setCustomValidity(){}});
- const form={elements:{mode:field(mode),adults:field('2'),children:field('1'),first_name:field(' Ana '),last_name:field(' García '),phone:field('600000000'),email:field('qa@example.invalid'),notes:field('Menú infantil y alergia al huevo'),privacy:field('',true),adult_buyer:field('',true)},reportValidity:()=>valid,addEventListener:(name,fn)=>listeners[name]=fn};
+ const form={elements:{table_notices:field(''),mode:field(mode),adults:field('2'),children:field('1'),first_name:field(' Ana '),last_name:field(' García '),phone:field('600000000'),email:field('qa@example.invalid'),notes:field('Menú infantil y alergia al huevo'),privacy:field('',true),adult_buyer:field('',true)},reportValidity:()=>valid,addEventListener:(name,fn)=>listeners[name]=fn};
  const nodes={'#booking-root':html,'#reserve-form':form,'#checkout-summary':aside,'#submit-reserve':button,'#form-status':status};
  const context=vm.createContext({
   URLSearchParams,Intl,Date,crypto:{randomUUID:()=> 'synthetic-operation-123456'},
@@ -40,7 +40,7 @@ for(const mode of ['reserve','pay'])test(`${mode}: preserves buyer, seats, notes
  const {url,body}=c.sent[1];assert.equal(url,'/api/season-reservations');
  assert.equal(body.mode,mode);assert.equal(body.first_name,'Ana');assert.equal(body.last_name,'García');assert.equal(body.name,'Ana García');
  assert.equal(body.phone,'600000000');assert.equal(body.email,'qa@example.invalid');assert.equal(body.adults,2);assert.equal(body.children,1);assert.equal(body.notes,'Menú infantil y alergia al huevo');
- assert.equal(body.privacy,true);assert.equal(body.terms,true);assert.equal(body.adult_buyer,true);assert.equal(body.whatsapp_consent,false);
+ assert.equal(body.privacy,true);assert.equal(body.terms,true);assert.equal(body.adult_buyer,true);assert.equal(body.whatsapp_consent,false);assert.equal(body.table_notices,false);
  assert.equal(c.redirects[0],'/entradas/reserva/pedido/?token=synthetic-token'+(mode==='pay'?'&pay=1':''));
  assert.match(c.aside.innerHTML,/158,00/);
  assert.match(c.html.innerHTML,/Contactaremos con vosotros para acordar cómo realizar el pago anticipado/);
@@ -87,5 +87,16 @@ test('Año Nuevo incluye las bebidas de adultos y especifica las del menú infan
   assert.match(html.innerHTML,/El menú de adultos incluye agua, refrescos, cerveza y vino/);
   assert.match(html.innerHTML,/El menú infantil incluye agua y refrescos/);
   assert.doesNotMatch(html.innerHTML,/bebidas[^<]*aparte/i);
+ }
+});
+
+test('el permiso para avisos de la mesa es expreso y no autoriza el envío del PDF',async()=>{
+ for(const mode of ['pay','reserve']){
+  const c=await checkout(mode,true,'hora');
+  assert.match(c.html.innerHTML,/type="checkbox" name="table_notices">/);
+  c.form.elements.table_notices.checked=true;
+  await c.submit();
+  assert.equal(c.sent[1].body.table_notices,true);
+  assert.equal(c.sent[1].body.whatsapp_consent,false);
  }
 });

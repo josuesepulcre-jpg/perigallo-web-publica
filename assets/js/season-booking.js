@@ -41,6 +41,7 @@ function renderCheckout(planId,plan){
  <label>Observaciones para tu reserva <span class="optional">(opcional)</span><textarea name="notes" rows="3" maxlength="800"></textarea></label></fieldset>
  <label class="privacy-check"><input type="checkbox" name="privacy" required><span>Acepto la <a href="/politica-privacidad/" target="_blank" rel="noopener">política de privacidad</a> y las <a href="/condiciones/" target="_blank" rel="noopener">condiciones de reserva</a> y la <a href="/politica-cancelacion/" target="_blank" rel="noopener">política de cancelación</a>.</span></label>
  <label class="privacy-check"><input type="checkbox" name="adult_buyer" required><span>Soy mayor de 18 años.</span></label>
+ <label class="privacy-check"><input type="checkbox" name="table_notices"><span>Acepto recibir por WhatsApp la confirmación de mi reserva con la fecha, la hora y el número de personas y, si hay tiempo, la solicitud de asistencia a las 10:00 del día de la visita.</span></label>
  <p class="field-note">La confirmación con el código QR se envía automáticamente por correo electrónico cuando se confirma el pago.</p>
 
  <p id="form-status" role="status"></p><button class="booking-primary" type="submit" id="submit-reserve">Solicitar reserva ↗</button>
@@ -51,7 +52,7 @@ function renderCheckout(planId,plan){
   document.querySelector('#checkout-summary').innerHTML=summary({...plan,plan:planId,adults,children,total:adults*plan.price+children*(plan.child||0)});
   document.querySelector('#submit-reserve').textContent=form.elements.mode.value==='pay'?'Continuar al pago ↗':'Solicitar reserva ↗';
  };
- form.addEventListener('input',event=>{if(event.target.setCustomValidity)event.target.setCustomValidity('');update();});update();
+ form.addEventListener('input',event=>{if(event.target===form.elements.phone)form.elements.table_notices.checked=false;if(event.target.setCustomValidity)event.target.setCustomValidity('');update();});update();
  form.addEventListener('submit',async event=>{
   event.preventDefault();
   for(const key of ['first_name','last_name']) {
@@ -68,7 +69,7 @@ function renderCheckout(planId,plan){
    const data=await request('/api/season-reservations',{method:'POST',body:JSON.stringify({
     operation,plan:planId,adults:Number(form.elements.adults.value),children:Number(form.elements.children?.value)||0,
     mode,first_name:form.elements.first_name.value.trim(),last_name:form.elements.last_name.value.trim(),name:form.elements.first_name.value.trim()+' '+form.elements.last_name.value.trim(),phone:form.elements.phone.value,email:form.elements.email.value,
-    notes:form.elements.notes.value,privacy:form.elements.privacy.checked,terms:form.elements.privacy.checked,adult_buyer:form.elements.adult_buyer.checked,whatsapp_consent:false
+    notes:form.elements.notes.value,privacy:form.elements.privacy.checked,terms:form.elements.privacy.checked,adult_buyer:form.elements.adult_buyer.checked,whatsapp_consent:false,table_notices:form.elements.table_notices.checked
    })});
    location.assign('/entradas/reserva/pedido/?token='+encodeURIComponent(data.booking.token)+(mode==='pay'?'&pay=1':''));
   }catch(error){status.textContent=error.message;button.disabled=false;}
