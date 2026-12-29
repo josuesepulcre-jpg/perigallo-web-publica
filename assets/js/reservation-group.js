@@ -38,7 +38,7 @@
  function update(){
   const n=amount();
   el('submit').textContent=busy?'Abriendo Redsys…':n?'Pagar '+money(n)+' con tarjeta':'Pagar con tarjeta';
-  el('submit').disabled=el('resume').disabled=busy||!el('offline').hidden;
+  el('submit').disabled=busy||!el('offline').hidden;
   el('payer').disabled=el('sum').disabled=el('share').disabled=el('rest').disabled=busy;
  }
  function fill(n){el('sum').value=(n/100).toFixed(2).replace('.',',');el('error').hidden=true;update();}
@@ -68,13 +68,12 @@
   const processing=mine?.status==='processing',confirmed=mine?.status==='paid';
   const showForm=free>0&&!processing&&!confirmed;
   el('pay').hidden=!showForm;el('result').hidden=showForm;
-  el('resume').hidden=!mine?.can_resume;
   el('more').hidden=!confirmed||!free;
   text('notice',confirmed&&!d.paused?'Tu pago de '+money(mine.amount_cents)+' está confirmado.':
    mine&&['failed','cancelled'].includes(mine.status)?'El intento anterior no se completó. Si ves un cargo en tu banco, contacta con Perigallo antes de volver a pagar.':'');
   if(processing){
    text('heading','Esperando al banco');
-   text('details','Estamos comprobando tu pago de '+money(mine.amount_cents)+'. Si lo has autorizado, espera y no lo repitas. Esta página se actualiza sola.'+(mine.can_resume?' Si saliste sin pagar, puedes retomar el mismo intento.':''));
+   text('details','Estamos comprobando tu pago de '+money(mine.amount_cents)+'. No repitas el pago. Esta página se actualiza sola. Si cerraste la pasarela o la espera se alarga, contacta con Perigallo.');
   }else if(d.paused){
    text('heading','Pago en revisión');text('details','Contacta con Perigallo antes de hacer otra aportación.');
   }else if(d.closed){
@@ -109,7 +108,7 @@
     text('intro-status',e.message);
    }else{
     const msg='No hemos podido actualizar el saldo. Si ya has autorizado un pago, espera la confirmación y no lo repitas.';
-    if(state){text('offline',msg);el('offline').hidden=false;el('submit').disabled=true;el('resume').disabled=true;}
+    if(state){text('offline',msg);el('offline').hidden=false;el('submit').disabled=true;}
     else text('intro-status',msg);
     timer=setTimeout(load,7000);
    }
@@ -118,20 +117,18 @@
  function fail(id,msg){
   el('error').hidden=false;text('error',msg);el(id).focus();
  }
- async function start(resume){
+ async function start(){
   if(busy||!state||!el('offline').hidden)return;
   const alias=el('payer').value.trim(),raw=el('sum').value.trim();
-  if(!resume){
-   if(el('pay').hidden)return;
-   if(!alias)return fail('payer','Escribe tu nombre o alias.');
-   if(!amount())return fail('sum','Indica un importe positivo con un máximo de dos decimales.');
-   if(amount()>state.available_cents)return fail('sum','Quedan '+money(state.available_cents)+' disponibles. Revisa el importe.');
-   if(!requestId||state.mine)requestId=newKey();
-   store(storageKey,requestId);
-  }
+  if(el('pay').hidden)return;
+  if(!alias)return fail('payer','Escribe tu nombre o alias.');
+  if(!amount())return fail('sum','Indica un importe positivo con un máximo de dos decimales.');
+  if(amount()>state.available_cents)return fail('sum','Quedan '+money(state.available_cents)+' disponibles. Revisa el importe.');
+  if(!requestId||state.mine)requestId=newKey();
+  store(storageKey,requestId);
   busy=true;++seq;clearTimeout(timer);el('error').hidden=true;el('refresh').disabled=true;update();
   try{
-   const {payment}=await request({request_id:requestId,resume,alias,amount_euros:raw});
+   const {payment}=await request({request_id:requestId,alias,amount_euros:raw});
    const url=new URL(payment.url);
    if(!['https://sis.redsys.es','https://sis-t.redsys.es','https://sis-t.redsys.es:25443'].includes(url.origin))throw Error();
    const form=document.createElement('form');
@@ -150,10 +147,9 @@
   }
  }
  function reset(){document.querySelectorAll('form[data-bank]').forEach(f=>f.remove());busy=false;load();}
- el('pay').onsubmit=e=>{e.preventDefault();start(false);};
+ el('pay').onsubmit=e=>{e.preventDefault();start();};
  el('pay').oninput=()=>{el('error').hidden=true;update();};
  el('refresh').onclick=load;
- el('resume').onclick=()=>start(true);
  el('more').onclick=()=>{requestId='';store(storageKey,'');el('pay').reset();el('error').hidden=true;load();};
  window.addEventListener('pageshow',e=>{if(e.persisted)reset();});
  window.addEventListener('hashchange',()=>location.reload());

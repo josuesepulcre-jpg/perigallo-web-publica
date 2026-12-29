@@ -9,6 +9,14 @@ $p=Database::pdo();$t=new Ticketing($p,new Redsys(),new Mailer());
 function keyForTest():string{return bin2hex(random_bytes(16));}
 function check($actual,$expected,string $label):void{if($actual!==$expected)throw new RuntimeException($label.': '.json_encode([$actual,$expected]));}
 function rejected(callable $f,string $label):void{try{$f();}catch(InvalidArgumentException|RuntimeException $e){if($e instanceof PDOException)throw $e;return;}throw new RuntimeException('Expected rejection: '.$label);}
+function checkoutConflict(callable $start,string $label):void{
+    try{$start();}
+    catch(RuntimeException $e){check($e->getCode(),409,$label);return;}
+    throw new RuntimeException('Unexpected gateway form: '.$label);
+}
+function gatewayNumber(array $form):string{
+    return (new Redsys())->decodeMerchantParameters($form['fields']['Ds_MerchantParameters'])['DS_MERCHANT_ORDER'];
+}
 function fixture(int $capacity=40):array{global $p,$t;$event=$t->adminCreateEvent(['title'=>'QA Reservas '.keyForTest(),'capacity'=>$capacity]);$id=(int)$event['id'];$p->prepare('UPDATE events SET status="published",visible=1 WHERE id=?')->execute([$id]);$type=$t->adminCreateTicketType($id,['name'=>'Adulto','price_cents'=>6500,'capacity'=>$capacity,'tax_rate'=>0]);$p->prepare('UPDATE ticket_types SET status="on_sale",visible=1 WHERE id=?')->execute([$type['id']]);return ['request_id'=>keyForTest(),'event_id'=>$id,'ticket_type_id'=>(int)$type['id'],'first_name'=>'Juan','last_name'=>'García','phone'=>'600000000','email'=>'qa@example.invalid','quantity'=>8];}
 function pay(array $r,string $amount,string $method='cash'):array{global $t;return $t->adminReservationPayment((int)$r['order']['id'],['request_id'=>keyForTest(),'expected_revision'=>$r['order']['reservation_revision'],'amount_euros'=>$amount,'method'=>$method],'qa');}
 function callback(array $form,string $response='0000',?int $overrideAmount=null,bool $badSignature=false,array $overrides=[]):array{global $t;$gateway=new Redsys();$request=$gateway->decodeMerchantParameters($form['fields']['Ds_MerchantParameters']);$data=['DS_ORDER'=>$request['DS_MERCHANT_ORDER'],'DS_AMOUNT'=>(string)($overrideAmount??(int)$request['DS_MERCHANT_AMOUNT']),'DS_CURRENCY'=>'978','DS_MERCHANTCODE'=>'999008881','DS_TERMINAL'=>'001','DS_TRANSACTIONTYPE'=>'0','DS_RESPONSE'=>$response,'DS_AUTHORISATIONCODE'=>'QA-LOCAL'];$data=array_replace($data,$overrides);$encoded=$gateway->encodeMerchantParameters($data);return $t->processRedsysNotification(['Ds_MerchantParameters'=>$encoded,'Ds_SignatureVersion'=>'HMAC_SHA256_V1','Ds_Signature'=>$badSignature?'invalid':$gateway->sign($encoded,$data['DS_ORDER'])]);}
@@ -25,7 +33,12 @@ if(($argv[1]??'')==='group-race'){
     exit(0);
 }
 if(($argv[1]??'')==='retry-race'){
-    echo json_encode($t->startReservationLink($argv[2]),JSON_THROW_ON_ERROR);
+    try {
+        echo json_encode($t->startReservationLink($argv[2]),JSON_THROW_ON_ERROR);
+    } catch (RuntimeException $error) {
+        if ($error->getCode()!==409) throw $error;
+        echo 'null';
+    }
     exit(0);
 }
 if(($argv[1]??'')==='pay-race'){$body=json_decode(base64_decode($argv[2]),true);try{$t->adminReservationPayment((int)$body['order_id'],$body,'race');echo 'paid';}catch(RuntimeException $e){echo 'conflict';}exit(0);}
@@ -66,7 +79,7 @@ check($timed['order']['reservation_expires_at'],null,'reservation time is separa
 
 $receipt=['request_id'=>keyForTest(),'expected_revision'=>$r['order']['reservation_revision'],'amount_euros'=>'120','method'=>'cash'];$r=$t->adminReservationPayment($id,$receipt,'qa');$r=$t->adminReservationPayment($id,$receipt,'qa');check(count($r['payments']),1,'manual idempotency');check($r['order']['paid_cents'],12000,'partial cash');check($r['order']['outstanding_cents'],40000,'pending 400');rejected(fn()=>$t->adminReservationPayment($id,$receipt+['extra'=>'ignored'],'qa',true),'refund requires confirmation');
 $e=$t->adminGetEvent($body['event_id']);check((int)$e['revenue_cents'],12000,'partial event revenue');$report=$t->adminEventPaymentReport($body['event_id']);check((int)$report['totals']['cash_cents'],12000,'cash report includes partial receipts');$door=$t->adminEventAttendees($body['event_id'],true);check(count($door['pending_reservations']),1,'pending reservation on door list');check((int)$door['pending_reservations'][0]['outstanding_cents'],40000,'door shows debt, not total');
-$r=qaPaymentLink($r,'200');$token=$r['links'][0]['public_token'];$form=$t->startReservationLink($token);check($t->startReservationLink($token),$form,'same gateway attempt on retry');check($t->adminReservationDetail($id)['order']['paid_cents'],12000,'opening link not payment');rejected(fn()=>pay($t->adminReservationDetail($id),'201'),'processing amount reserved');rejected(fn()=>$t->adminCancelReservation($id,['expected_revision'=>$r['order']['reservation_revision'],'reason'=>'QA'],'qa'),'cannot release seats during charge');
+$r=qaPaymentLink($r,'200');$token=$r['links'][0]['public_token'];$form=$t->startReservationLink($token);checkoutConflict(fn()=>$t->startReservationLink($token),'double tap cannot replay checkout');check($t->adminReservationDetail($id)['order']['paid_cents'],12000,'opening link not payment');rejected(fn()=>pay($t->adminReservationDetail($id),'201'),'processing amount reserved');rejected(fn()=>$t->adminCancelReservation($id,['expected_revision'=>$r['order']['reservation_revision'],'reason'=>'QA'],'qa'),'cannot release seats during charge');
 rejected(fn()=>callback($form,'0000',19999),'signed wrong amount');rejected(fn()=>callback($form,'0000',null,false,['DS_CURRENCY'=>'840']),'wrong currency');rejected(fn()=>callback($form,'0000',null,false,['DS_MERCHANTCODE'=>'other']),'wrong merchant');rejected(fn()=>callback($form,'0000',null,false,['DS_TERMINAL'=>'002']),'wrong terminal');rejected(fn()=>callback($form,'0000',null,true),'invalid signature');check($t->adminReservationDetail($id)['order']['paid_cents'],12000,'bad notification no money');callback($form,'0000',null,false,['DS_CARD_NUMBER'=>'do-not-store']);check((int)$p->query("SELECT COUNT(*) FROM payment_attempts WHERE raw_response LIKE '%do-not-store%'")->fetchColumn(),0,'card data never stored');$r=$t->adminReservationDetail($id);check($r['order']['paid_cents'],32000,'online 200');check($r['order']['outstanding_cents'],20000,'debt 200');callback($form);callback($form,'0190');check($t->adminReservationDetail($id)['order']['paid_cents'],32000,'duplicates and later denial do not erase accepted payment');
 $r=pay($r,'200','card_present');check($r['order']['economic_status'],'paid','paid after mixed methods');check($r['order']['outstanding_cents'],0,'fully paid');check(activeTickets($id),8,'exactly 8 QR');check(count($r['payments']),3,'three receipts');$report=$t->adminEventPaymentReport($body['event_id']);check((int)$report['totals']['total_cents'],52000,'report actual total');check((int)$report['totals']['cash_cents'],12000,'cash breakdown');check((int)$report['totals']['card_online_cents'],20000,'online breakdown');check((int)$report['totals']['card_present_cents'],20000,'TPV breakdown');rejected(fn()=>pay($r,'1'),'no overpayments');
 // Edits preserve receipts and revoke/add unused QR without duplicates.
@@ -273,13 +286,16 @@ $retryLink=$retry['links'][0];
 $urlToken=$retryLink['public_token'];
 check($retryLink['expires_at'],null,'no automatic seven-day limit');
 $firstForm=$t->startReservationLink($urlToken);
-check($t->reservationPublicLink($urlToken)['can_resume'],true,'can resume a checkout');
+check($t->reservationPublicLink($urlToken)['can_resume'],false,'no replay after leaving checkout');
+checkoutConflict(fn()=>$t->startReservationLink($urlToken),'abandoned attempt blocks a second redirect');
 foreach(['9998','9999','8210','8220','0909','9051',''] as $uncertain){
     check(callback($firstForm,$uncertain)['pending'],true,'unresolved '.$uncertain);
-    check($t->startReservationLink($urlToken),$firstForm,'no rollover while unresolved');
+    checkoutConflict(fn()=>$t->startReservationLink($urlToken),'no redirect while unresolved '.$uncertain);
 }
 callback($firstForm,'0190',null,false,['DS_PERMITEREINTENTO'=>'S']);
-check($t->startReservationLink($urlToken),$firstForm,'retry still offered at gateway');
+checkoutConflict(fn()=>$t->startReservationLink($urlToken),'retry still offered at gateway');
+check((int)$p->query('SELECT COUNT(*) FROM payment_attempts WHERE order_id='.$retryId)->fetchColumn(),1,'one unresolved attempt');
+check($t->adminReservationDetail($retryId)['processing_cents'],6500,'hold preserved');
 callback($firstForm,'9915');
 check($t->reservationPublicLink($urlToken)['retry'],true,'cardholder cancelled checkout only');
 rejected(fn()=>qaPaymentLink($t->adminReservationDetail($retryId),'1'),'retry keeps allocation');
@@ -295,16 +311,18 @@ foreach($parallel as [$proc,$pipes]){
     fclose($pipes[1]);fclose($pipes[2]);
     if(proc_close($proc)!==0)throw new RuntimeException($errors);
 }
-check($forms[0],$forms[1],'two tabs use one fresh reference');
-check($forms[0]!==$firstForm,true,'fresh bank order after cancellation');
+$issued=array_values(array_filter($forms,'is_array'));
+check(count($issued),1,'only one tab receives a signed form');
+$secondForm=$issued[0];
+check(gatewayNumber($secondForm)!==gatewayNumber($firstForm),true,'fresh bank order after cancellation');
 callback($firstForm,'9915');
-check($t->startReservationLink($urlToken),$forms[0],'delayed cancellation cannot close retry');
-callback($forms[0],'0184');
+checkoutConflict(fn()=>$t->startReservationLink($urlToken),'delayed cancellation cannot reopen retry');
+callback($secondForm,'0184');
 $thirdForm=$t->startReservationLink($urlToken);
-check($thirdForm!==$forms[0],true,'new card after failed authentication');
+check(gatewayNumber($thirdForm)!==gatewayNumber($secondForm),true,'new card after failed authentication');
 callback($thirdForm);
 callback($thirdForm);
-callback($forms[0],'0190');
+callback($secondForm,'0190');
 check($t->reservationPublicLink($urlToken)['status'],'paid','same URL confirms payment');
 rejected(fn()=>$t->startReservationLink($urlToken),'cannot reuse paid link');
 check(count($t->adminReservationDetail($retryId)['payments']),1,'single receipt');
