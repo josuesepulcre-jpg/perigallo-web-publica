@@ -53,9 +53,16 @@ final class SeasonReservations
         [$event,$adult,$child]=$this->event((string)($data['plan']??''));
         if($data['children']&&!$child)throw new InvalidArgumentException('Esta experiencia tiene una única modalidad de entrada.');
         $wa=preg_replace('/[\s().-]+/','',$phone);if(str_starts_with($wa,'00'))$wa='+'.substr($wa,2);if(preg_match('/^[6-9][0-9]{8}$/',$wa))$wa='+34'.$wa;
-        $consent=($data['whatsapp_consent']??false)===true;if($consent&&!preg_match('/^\+[1-9][0-9]{7,14}$/',$wa))throw new InvalidArgumentException('Para WhatsApp, añade el prefijo internacional al teléfono.');
+        // The ticket PDF queue reads whatsapp_consent. Table notices have a
+        // separate version and keep the original recipient even if staff edit the order.
+        $notices=($data['table_notices']??false)===true;
+        $consent=!$notices && ($data['whatsapp_consent']??false)===true;
+        $authorized=$notices || $consent;
+        if($notices && preg_match('/^34[67][0-9]{8}$/',$wa))$wa='+'.$wa;
+        if($notices && str_starts_with($wa,'+34') && !preg_match('/^\+34[67][0-9]{8}$/',$wa))throw new InvalidArgumentException('Indica un móvil español válido para recibir los avisos o desmarca WhatsApp.');
+        if($authorized&&!preg_match('/^\+[1-9][0-9]{7,14}$/',$wa))throw new InvalidArgumentException('Para WhatsApp, añade el prefijo internacional al teléfono.');
         $notes=clean_string((string)($data['notes']??''),800);
-        $fingerprint=hash('sha256',json_encode([$event['id'],$first,$last,$email,$phone,$data['adults'],$data['children'],$data['mode'],$consent,$notes]));
+        $fingerprint=hash('sha256',json_encode([$event['id'],$first,$last,$email,$phone,$data['adults'],$data['children'],$data['mode'],$notices?'table_notices_v1':$consent,$notes]));
         $marker='[season-op:'.$operation.'][request:'.$fingerprint.']';$lock='season:'.hash('sha256',$operation);
         $q=$this->pdo->prepare('SELECT GET_LOCK(?,10)');$q->execute([$lock]);if(!$q->fetchColumn())throw new RuntimeException('Tu reserva se está procesando. Espera unos segundos.');
         try{
@@ -66,7 +73,9 @@ final class SeasonReservations
             $result=$this->ticketing->adminCreateCashOrder(['event_id'=>$event['id'],'first_name'=>$first,'last_name'=>$last,'email'=>$email,'phone'=>$phone,'items'=>$items,'payment_flow'=>'manual_card','cash_payment_status'=>'reserved','cash_payment_notes'=>$marker.' '.$notes,'reservation_expires_at'=>(new \DateTimeImmutable('+24 hours'))->format('Y-m-d H:i:s')],'Web · Experiencias diciembre');
             $id=(int)$result['order']['id'];
             $q=$this->pdo->prepare('UPDATE ticket_orders SET whatsapp_phone_input=?,whatsapp_phone_e164=?,whatsapp_country_code=?,whatsapp_consent=?,whatsapp_consent_at=IF(?=1,NOW(),NULL),whatsapp_consent_source=?,whatsapp_consent_version=? WHERE id=? AND payment_status="pending"');
-            $q->execute([$phone,$consent?$wa:null,str_starts_with($wa,'+34')?'ES':'ZZ',$consent?1:0,$consent?1:0,$consent?'seasonal_manual_business':null,$consent?'manual_tickets_v1':null,$id]);
+            $q->execute([$phone,$authorized?$wa:null,str_starts_with($wa,'+34')?'ES':'ZZ',(int)$consent,(int)$authorized,
+                $notices?'season_booking':($consent?'seasonal_manual_business':null),
+                $notices?'table_notices_v1':($consent?'manual_tickets_v1':null),$id]);
             return ['booking'=>$this->booking($result['order']['public_token'])];
         } finally {$q=$this->pdo->prepare('SELECT RELEASE_LOCK(?)');$q->execute([$lock]);}
     }
