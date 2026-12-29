@@ -14,7 +14,7 @@
 <link rel="icon" href="/assets/icons/favicon-32.png?v=20261109-blanco-barras" type="image/png" sizes="32x32">
 <link rel="icon" href="/favicon.svg?v=20261109-blanco-barras" type="image/svg+xml" sizes="any">
 <link rel="apple-touch-icon" href="/apple-touch-icon.png?v=20261109-blanco-barras" sizes="180x180">
-<link rel="stylesheet" href="/assets/css/admin-sales.css?v=20261228-reserva">
+<link rel="stylesheet" href="/assets/css/admin-sales.css?v=20261229-envios">
 <link rel="stylesheet" href="/assets/css/admin-reservation-dialog.css?v=20261228-reserva">
 <link rel="stylesheet" data-admin-mobile-styles href="/assets/css/admin-mobile.css?v=20260819-event-test-mode-v1">
 <link rel="stylesheet" href="/assets/css/admin-office.css?v=20261228-office">
@@ -68,6 +68,7 @@
         <button type="button" data-quick="due">Por cobrar <span></span></button>
         <button type="button" data-quick="paid">Pagadas <span></span></button>
         <button type="button" data-quick="invited">Invitaciones <span></span></button>
+        <button type="button" data-quick="link-due">Enlace pendiente <span></span></button>
       </div>
       <label class="sales-query"><span data-icon="search"></span><input type="search" data-admin-sales-search aria-label="Buscar pedido" placeholder="Nombre, teléfono o referencia"></label>
       <button type="button" class="sales-btn" aria-expanded="false" aria-controls="sales-extra" data-sales-advanced><span data-icon="sliders"></span>Filtros</button>
@@ -96,6 +97,7 @@
       <label>Estado económico<select data-reservation-economic-filter>
         <option value="">Todos los estados</option>
         <option value="due">Con saldo pendiente</option>
+        <option value="link-due">Enlace de pago pendiente</option>
         <option value="pending">Pendiente de pago</option>
         <option value="partial">Parcialmente pagada</option>
         <option value="paid">Pagada</option>
@@ -204,8 +206,8 @@
   </main>
 </div>
 <script src="/assets/vendor/jspdf.umd.min.js?v=20260825-pdf-list-v1" defer></script>
-<script src="/assets/js/admin-reservations.js?v=20261228-reserva" defer></script>
+<script src="/assets/js/admin-reservations.js?v=20261229-envios" defer></script>
 <script src="/assets/js/admin-event-sheets.js?v=20261228-hojas" defer></script>
-<script src="/assets/js/admin-backoffice.js?v=20261228-office" defer></script>
+<script src="/assets/js/admin-backoffice.js?v=20261229-envios" defer></script>
 </body>
 </html>

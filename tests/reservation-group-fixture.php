@@ -98,3 +98,5 @@ check($t->publicReservationGroup(sharedToken($gr))['payments'],[],'new link does
 $t->adminCancelReservation((int)$gr['order']['id'],['expected_revision'=>$gr['order']['reservation_revision'],'reason'=>'QA'],'qa');
 rejected(fn()=>$t->publicReservationGroup(sharedToken($gr)),'cancelled reservation private');
 echo "PASS group contributions, concurrency, retries, confirmation, revocation, privacy, fixed and manual payments, QR\n";
+
+require __DIR__.'/admin-sales-links-fixture.php';

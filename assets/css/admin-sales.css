@@ -63,7 +63,7 @@ body.sales-page :is(.sales-event,.sales-filters) option {background:white;color:
 .sales-breakdown>div {display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));margin-top:10px;background:white;border:1px solid var(--rule);border-radius:12px}
 .sales-breakdown article strong {font-size:19px}
 .sales-filters {flex-wrap:wrap;gap:10px;scroll-margin-top:85px}
-.sales-quick {margin-right:auto;gap:4px;padding-block:4px}
+.sales-quick {flex-wrap:wrap;margin-right:auto;gap:4px;padding-block:4px}
 .sales-quick button {border:0;background:transparent;border-radius:9px;padding:10px 12px;color:var(--sub);white-space:nowrap}
 .sales-quick button span {margin-left:4px;font-size:12px;padding:2px 6px;border-radius:6px;background:#e6ebe7}
 .sales-quick button:hover {background:#e8eee8}
@@ -256,4 +256,32 @@ body.sales-page #sales-extra select {color-scheme:light;background:white;color:v
   .sale-places {padding-left:0}
   .sales-page .sales-quick button {font-size:11px}
   .sale-select {padding:12px 9px;gap:5px}
+}
+
+/* El envío del enlace es independiente del estado del cobro. */
+.sale-state .sale-link-label,.sale-links>strong {display:flex;align-items:center;gap:5px;font-weight:550}
+.sale-state .sale-link-label {font-size:12px;line-height:1.35;margin-top:5px}
+.sale-link-label svg,.sale-links svg {flex:none;width:14px;height:14px}
+.sale-link-label[data-tone=sent],.sale-links>strong {color:var(--pine)}
+.sale-link-label[data-tone=pending] {color:#925413}
+.sale-link-label[data-tone=failed],.sale-links [data-link-feedback] {color:#a43125}
+.sale-links {font-size:13px;margin:16px 0}
+.sale-links>div {display:flex;align-items:center;justify-content:space-between;gap:4px 10px;flex-wrap:wrap;margin-top:5px}
+.sale-links>div+div {border-top:1px solid var(--rule);padding-top:6px}
+.sale-links small {margin-top:4px}
+.sale-links [data-link-feedback]:empty {display:none}
+.sales-page .sale-links button {font-size:12px;font-weight:550;color:var(--pine);background:none;border:none;padding:6px 0;text-decoration:underline;text-underline-offset:3px}
+.sales-page .sale-links button:hover {color:var(--ink)}
+@media(min-width:761px) and (max-width:860px) {
+  .sales-page .sales-quick button {font-size:12px;padding:10px 4px}
+}
+@media(min-width:1180px) and (max-width:1300px) {
+  .sale-state .sale-link-label {font-size:11px;gap:3px}
+}
+@media(max-width:760px) {
+  .sales-page .sales-quick [data-quick=link-due] {grid-column:1/-1;display:flex;justify-content:center;align-items:center;gap:8px;border:1px solid var(--rule);margin-top:3px}
+}
+@media(max-width:600px),(min-width:761px) and (max-width:850px),(min-width:940px) and (max-width:1179px) {
+  .sale-state {text-align:right}
+  .sale-state .sale-link-label {font-size:11px;justify-content:end}
 }

@@ -15,6 +15,15 @@ function pill(o){
  if(o.occupancy_status==='cancelled')return '<span class="reservation-badge" data-state="cancelled">Cancelada</span>';
  return '<span class="reservation-badge" data-state="'+esc(o.economic_status)+'">'+esc(invitation(o)?'Invitación':economic[o.economic_status]||'Pendiente')+'</span>';
 }
+function deliveryActivity(h){
+ if(h.action!=='payment_link_delivery')return '';
+ try{return JSON.parse(h.context_json).sent?'Enlace marcado como enviado':'Marca de envío retirada';}
+ catch{return 'Cambio en el envío del enlace';}
+}
+function manualDeliveryNote(order,key){
+ var link=order.payment_link_deliveries?.find(item=>item.key===key);
+ return link?.source==='manual'?'<small>Envío confirmado manualmente · '+esc(link.sent_at)+'</small>':'';
+}
 function cancellationNote(history){
  var entry=history.find(h=>h.action==='reservation_cancelled');
  if(!entry?.context_json)return '';
@@ -219,7 +228,7 @@ function groupPanel(data,canPay){
    (!group.settled?'<button type="button" class="ticket-btn primary" data-group-share>Compartir por WhatsApp</button><button type="button" class="ticket-btn" data-group-copy>Copiar enlace</button>':'')+
    '<a class="text-action" target="_blank" rel="noopener noreferrer" href="'+esc(group.url)+'">Ver enlace</a><button type="button" class="text-action" data-group-revoke>Desactivar enlace de grupo</button>':
    (paymentUnderReview(data)?'<small>Espera a que se resuelvan los pagos en curso o en revisión.</small>':'<button type="button" class="ticket-btn primary" data-group-create>Generar enlace de pago en grupo</button>');
- return '<section class="reservation-history reservation-group"><h3>Pago en grupo</h3><p>'+note+'</p><div class="reservation-row-actions">'+actions+'</div></section>';
+ return '<section class="reservation-history reservation-group"><h3>Pago en grupo</h3><p>'+note+'</p>'+manualDeliveryNote(data.order,'group:'+group.id)+'<div class="reservation-row-actions">'+actions+'</div></section>';
 }
 function activeLinks(data){
  return data.links.filter(l=>l.status==='pending'||l.status==='processing');
@@ -645,6 +654,19 @@ function init(options){
    submit(f,o?'/'+o.id:'',o?'PUT':'POST',values,o?'edit-'+o.id:'create').catch(()=>{});
   };
  }
+ function bindDeliveryConfirmation(data,key){
+  var item=data.order.payment_link_deliveries?.find(l=>l.key===key);
+  var button=modal.querySelector('[data-res-link-sent]');
+  if(!button||!item||item.source||item.processing)return;
+  button.hidden=false;
+  button.onclick=async()=>{
+   button.disabled=true;
+   try{
+    data.order.payment_link_deliveries=await options.markLink(data.order,item);
+    if(button.isConnected){showDetail(data);message('Enlace marcado como enviado.','success');}
+   }catch(error){if(button.isConnected){button.disabled=false;message(error.message,'error');}}
+  };
+ }
  function shareWhatsApp(data,{link,payment,reminder}={}){
   var o=data.order,canOpen=canOpenWhatsApp(o.phone);
   var christmas=!payment&&!reminder&&isChristmasReservation(data);
@@ -655,10 +677,11 @@ function init(options){
    '<button type="button" class="text-action" data-res-copy-receipt>Copiar enlace</button></div>':'';
   shell(title,preview+'<p>'+instructions+'</p><label class="ticket-field">Mensaje<textarea data-res-share-text rows="'+(payment?10:12)+'"></textarea></label>'+
    '<div class="reservation-row-actions">'+(canOpen?'<a class="ticket-btn primary" data-res-share-app>Abrir la app de WhatsApp</a>':'')+
-   (reminder?'<button type="button" class="ticket-btn" data-res-reminder-done>Marcar como enviado</button>':'')+
+   (reminder?'<button type="button" class="ticket-btn" data-res-reminder-done>Marcar como enviado</button>':link?'<button type="button" class="ticket-btn" data-res-link-sent hidden>Marcar como enviado</button>':'')+
    '<button type="button" class="ticket-btn" data-res-share-copy>Copiar mensaje</button><button type="button" class="ticket-btn" data-res-share-back>Volver a la reserva</button></div>');
   var text=modal.querySelector('[data-res-share-text]'),app=modal.querySelector('[data-res-share-app]');
   text.value=reminder?reminderMessage(o,link):payment?receiptMessage(o,payment):whatsAppMessage(data,link);
+  if(link&&!reminder)bindDeliveryConfirmation(data,'link:'+link.id);
   if(reminder)modal.querySelector('[data-res-reminder-done]').onclick=async e=>{
    var b=e.currentTarget;b.disabled=true;
    try{
@@ -729,8 +752,11 @@ function init(options){
    '<label class="ticket-field">Mensaje<textarea rows="11" data-group-text></textarea></label>'+
    '<div class="reservation-row-actions"><a class="ticket-btn primary" data-group-chat>Elegir chat o grupo</a>'+
    (hasPhone?'<a class="ticket-btn" data-group-holder>Enviar al titular · '+esc(o.phone)+'</a>':'')+
+   '<button type="button" class="ticket-btn" data-res-link-sent hidden>Marcar como enviado</button>'+
    '<button type="button" class="ticket-btn" data-group-message>Copiar mensaje</button><button type="button" class="text-action" data-group-back>Volver a la reserva</button></div>');
   var text=modal.querySelector('[data-group-text]');
+  bindDeliveryConfirmation(data,'group:'+data.group.id);
+  if(!modal.querySelector('[data-res-link-sent]').hidden)message('Confirma aquí el envío después de compartir el enlace.');
   text.value=groupMessage(data);
   text.oninput=()=>{
    modal.querySelector('[data-group-chat]').href=options.chatUrl('',text.value);
@@ -798,7 +824,7 @@ function init(options){
   var splitBalance=canPay&&isChristmasReservation(data)&&!balance&&!paymentUnderReview(data)&&activeLinks(data).length>0;
   var withReceipts=data.payments.some(p=>p.receipt_url);
   var payments=data.payments.map(p=>paymentRow(p,withReceipts)).join('');
-  var links=data.links.filter(l=>!l.payer_alias||l.status==='processing').map(l=>'<li><div><strong>'+money(l.amount_cents)+(l.payer_alias?' · '+esc(l.payer_alias):'')+'</strong><span>'+esc(linkLabel(l))+'</span><small>Creado '+esc(l.created_at)+(l.expires_at?' · Vence '+esc(l.expires_at):' · Sin caducidad automática')+'</small><small>'+esc(({sent:'Correo aceptado para envío',failed:'Correo no enviado',pending:'Envío en curso o pendiente de comprobación'})[l.email_status]||'Sin envío de correo')+'</small><small>'+esc(reminderLabel(l))+'</small></div><div class="reservation-row-actions">'+
+  var links=data.links.filter(l=>!l.payer_alias||l.status==='processing').map(l=>'<li><div><strong>'+money(l.amount_cents)+(l.payer_alias?' · '+esc(l.payer_alias):'')+'</strong><span>'+esc(linkLabel(l))+'</span><small>Creado '+esc(l.created_at)+(l.expires_at?' · Vence '+esc(l.expires_at):' · Sin caducidad automática')+'</small><small>'+esc(({sent:'Correo aceptado para envío',failed:'Correo no enviado',pending:'Envío en curso o pendiente de comprobación'})[l.email_status]||'Sin envío de correo')+'</small>'+manualDeliveryNote(o,'link:'+l.id)+'<small>'+esc(reminderLabel(l))+'</small></div><div class="reservation-row-actions">'+
    (l.reminder_ready?'<button type="button" class="ticket-btn primary" data-res-reminder="'+l.id+'">Preparar recordatorio</button>':'')+(l.url&&!l.withdrawn&&['pending','processing'].includes(l.status)?'<button type="button" class="ticket-btn" data-res-copy="'+l.id+'">Copiar enlace</button><a class="text-action" href="'+esc(l.url)+'" target="_blank" rel="noopener">Ver enlace</a>':'')+(l.status==='pending'&&!l.reminder_ready?'<button type="button" class="ticket-btn" data-res-whatsapp-link="'+l.id+'">Preparar pago en WhatsApp</button>':'')+(l.status==='pending'&&o.email&&l.email_status==='failed'?'<button type="button" class="ticket-btn" data-res-email="'+l.id+'">Reintentar correo</button>':'')+cancelAction(l,session.is_owner)+'</div></li>').join('');
   var editAction='<button type="button" class="ticket-btn" data-res-refresh aria-label="Actualizar ficha" title="Actualizar ficha">'+(icon('refresh')||'Actualizar')+'</button>'+
    (o.occupancy_status==='cancelled'?'':'<button type="button" class="ticket-btn" data-res-edit-open title="Editar menús y precios" aria-label="Editar reserva, menús y precios">'+icon('edit')+'<span>Editar reserva</span></button>');
@@ -830,7 +856,7 @@ function init(options){
    '<section class="reservation-history"><h3>'+icon('file')+'Observaciones internas</h3><p>'+esc(o.cash_payment_notes||'Sin observaciones.')+'</p></section></div>'+
    '<section class="reservation-history"><h3>'+icon('wallet')+'Historial de pagos</h3>'+(payments?'<div class="reservation-table-wrap"><table class="reservation-table reservation-ledger"><thead><tr><th>Fecha y hora</th><th>Método</th><th>Importe</th><th>Referencia / notas</th>'+(withReceipts?'<th>Justificante</th>':'')+'</tr></thead><tbody>'+payments+'</tbody></table></div>':'<p>No se ha registrado ningún pago.</p>')+'</section>'+
    '<section class="reservation-history"><h3>'+icon('link')+'Enlaces de pago</h3>'+(links?'<ul class="reservation-links">'+links+'</ul>':'<p>No hay enlaces de pago.</p>')+'</section>'+
-   '<details class="reservation-history"><summary>Actividad de la reserva</summary>'+data.history.map(h=>'<p><time>'+esc(h.created_at)+'</time> · '+esc(h.actor)+' · '+esc(({reservation_group_created:'Enlace de grupo creado',reservation_group_revoked:'Enlace de grupo desactivado',reservation_email_requested:'Correo de reserva solicitado',reservation_created:'Reserva creada',reservation_updated:'Reserva modificada',reservation_payment_recorded:'Pago manual registrado',reservation_online_payment_confirmed:'Pago online confirmado',reservation_payment_link_created:'Enlace creado',reservation_cancelled:'Reserva cancelada',reservation_refund_recorded:'Devolución registrada',reservation_payment_link_cancelled:'Enlace cancelado',reservation_link_withdrawn:'Enlace desactivado a la espera de Redsys',reservation_payment_attempt_reconciled:'Intento cerrado tras comprobación en Redsys',reservation_online_payment_review:'Pago online pendiente de revisión'})[h.action]||h.action)+'</p>').join('')+'</details>'+
+   '<details class="reservation-history"><summary>Actividad de la reserva</summary>'+data.history.map(h=>'<p><time>'+esc(h.created_at)+'</time> · '+esc(h.actor)+' · '+esc(deliveryActivity(h)||({reservation_group_created:'Enlace de grupo creado',reservation_group_revoked:'Enlace de grupo desactivado',reservation_email_requested:'Correo de reserva solicitado',reservation_created:'Reserva creada',reservation_updated:'Reserva modificada',reservation_payment_recorded:'Pago manual registrado',reservation_online_payment_confirmed:'Pago online confirmado',reservation_payment_link_created:'Enlace creado',reservation_cancelled:'Reserva cancelada',reservation_refund_recorded:'Devolución registrada',reservation_payment_link_cancelled:'Enlace cancelado',reservation_link_withdrawn:'Enlace desactivado a la espera de Redsys',reservation_payment_attempt_reconciled:'Intento cerrado tras comprobación en Redsys',reservation_online_payment_review:'Pago online pendiente de revisión'})[h.action]||h.action)+'</p>').join('')+'</details>'+
    (canCancel(o)?'<button type="button" class="text-action" data-res-operation="cancel">Cancelar reserva</button>':''),editAction,o);
   detail=data;
   bindGroup(data);
@@ -866,7 +892,7 @@ function init(options){
   };
   modal.querySelectorAll('[data-res-operation]').forEach(b=>b.onclick=()=>operation(b.dataset.resOperation,data));
   modal.querySelectorAll('[data-res-copy]').forEach(b=>b.onclick=()=>{var l=data.links.find(l=>String(l.id)===b.dataset.resCopy);navigator.clipboard.writeText(l.url).then(()=>message('Enlace copiado. Puedes enviarlo manualmente al cliente.')).catch(()=>message('No se pudo copiar. Abre «Ver enlace» y copia su dirección.'));});
-  modal.querySelectorAll('[data-res-email]').forEach(b=>b.onclick=async()=>{b.disabled=true;try{var r=await api('/api/admin/reservations/'+o.id+'/links/'+b.dataset.resEmail+'/email','POST',{});showDetail(r);message(emailResult(r));}catch(e){message(e.message);b.disabled=false;}});
+  modal.querySelectorAll('[data-res-email]').forEach(b=>b.onclick=async()=>{b.disabled=true;try{var r=await api('/api/admin/reservations/'+o.id+'/links/'+b.dataset.resEmail+'/email','POST',{});options.onChange(r);showDetail(r);message(emailResult(r));}catch(e){message(e.message);b.disabled=false;}});
   modal.querySelectorAll('[data-res-cancel-link]').forEach(b=>b.onclick=()=>{
    var link=data.links.find(l=>String(l.id)===b.dataset.resCancelLink);
    confirmCancellation(data,link,result=>{

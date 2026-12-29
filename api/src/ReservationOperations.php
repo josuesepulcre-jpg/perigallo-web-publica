@@ -336,6 +336,7 @@ trait ReservationOperations
                 if($child)$o['invited_child_quantity']+=$quantity;
             }
         }
+        $o=$this->withPaymentLinkDelivery([$o])[0];
         return ['order'=>$o,'items'=>$items,'attendees'=>$this->reservationAttendees($id),'payments'=>$payments,'links'=>$links,'group'=>$group,'history'=>$q->fetchAll(),'withdrawn_cents'=>$withdrawn,'processing_cents'=>$this->reservationHolds($id)];
     }
 
