@@ -70,6 +70,7 @@
   el('pay').hidden=!showForm;el('result').hidden=showForm;
   el('more').hidden=!confirmed||!free;
   text('notice',confirmed&&!d.paused?'Tu pago de '+money(mine.amount_cents)+' está confirmado.':
+   mine?.status==='failed'&&showForm?'Tu pago de '+money(mine.amount_cents)+' no se completó. Ya puedes volver a intentarlo desde este enlace.':
    mine&&['failed','cancelled'].includes(mine.status)?'El intento anterior no se completó. Si ves un cargo en tu banco, contacta con Perigallo antes de volver a pagar.':'');
   if(processing){
    text('heading','Esperando al banco');

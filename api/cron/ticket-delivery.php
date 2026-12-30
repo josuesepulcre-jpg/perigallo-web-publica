@@ -10,6 +10,9 @@ require dirname(__DIR__) . '/src/bootstrap.php';
 use Perigallo\Ticketing\Database;
 use Perigallo\Ticketing\Mailer;
 use Perigallo\Ticketing\ReservationReminders;
+use Perigallo\Ticketing\Redsys;
+use Perigallo\Ticketing\RedsysGroupQuery;
+use Perigallo\Ticketing\Ticketing;
 use Perigallo\Ticketing\TicketDeliveryDiagnostics;
 use Perigallo\Ticketing\TicketDeliveryQueue;
 
@@ -41,6 +44,11 @@ try {
             $stage = 'reservation_reminders';
             $result['reminders'] = (new ReservationReminders($pdo))->processDue(new Mailer(), $limit);
             if ($result['reminders']['failed'] > 0) $exitCode = 2;
+            $stage = 'group_declines';
+            $gateway = new Redsys();
+            $result['group_declines'] = (new Ticketing($pdo, $gateway, new Mailer()))
+                ->checkGroupDeclines(new RedsysGroupQuery($gateway));
+            if ($result['group_declines']['errors'] > 0) $exitCode = 2;
         }
         $record = ['ok' => true, 'time' => date(DATE_ATOM), 'php' => PHP_VERSION] + $result;
         fwrite(STDOUT, json_encode($record, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES) . PHP_EOL);
