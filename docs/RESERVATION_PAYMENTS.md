@@ -26,6 +26,16 @@ Tras una denegación definitiva o una cancelación del titular confirmadas por n
 
 Los enlaces pendientes reservan parte de la deuda para evitar solicitudes solapadas; al cambiar el saldo manualmente o editar la reserva se cancelan los pendientes sin iniciar. Un intento ya iniciado retiene su importe y las plazas hasta conocer el resultado. Si se abandona la pasarela, la cuenta propietaria puede cerrar el intento únicamente tras comprobar en Redsys que no hubo cargo, con confirmación y motivo auditados. Una confirmación bancaria tardía inesperada siempre se conserva como dinero recibido y se señala para revisión; no se borra ni se convierte silenciosamente en otro cobro.
 
+## Denegaciones en pagos de grupo
+
+La notificación firmada de una denegación definitiva libera de inmediato solo esa aportación. El mismo enlace muestra el saldo actualizado y el siguiente pago utiliza un pedido nuevo. La actividad registra el motivo, el intento y la fuente de la comprobación.
+
+Si falta la notificación, el proceso de entrega de entradas de producción consulta el pedido con Monitor (consulta SOAP de Redsys) a partir de los tres minutos. Consulta hasta cuatro por ejecución, cada tres minutos durante la primera hora, cada media hora hasta el primer día y cada seis horas hasta los siete días. El modo de diagnóstico no consulta Redsys. El registro del proceso muestra las consultas, liberaciones y errores en `group_declines`.
+
+Para liberar saldo se exige una única operación finalizada (F), una denegación reconocida y la firma válida con el comercio, terminal, pedido, tipo de operación, moneda e importe correctos. La consulta no registra cobros, remite pagos ni guarda datos de tarjetas. Si llega una aprobación concurrente, prevalece el cobro. Una aprobación posterior al cierre se contabiliza una sola vez y se marca para revisión.
+
+Un reintento abierto, una operación sin finalizar (incluido el estado S sin respuesta), una respuesta ambigua o un fallo de consulta mantienen el saldo reservado. Si persiste, revisar el pedido en el portal de Redsys antes de cerrarlo. La antigüedad no libera fondos. No cambia la configuración del TPV ni el comportamiento de enlaces individuales.
+
 ## Recordatorio de pago
 
 Aplicar la migración 035 después de la 034. Las solicitudes anteriores quedan sin programar. Al generar un enlace se puede desmarcar el aviso. Si la reserva tiene correo y se envía la solicitud por ese medio, las 72 horas cuentan desde la aceptación del mensaje por el servidor de correo. Si se desactiva el envío inicial tampoco se envía el recordatorio. Cuando falta el correo, el panel prepara el aviso de WhatsApp a las 72 horas de crear el enlace. El personal confirma el envío en WhatsApp y después pulsa «Marcar como enviado» en la ficha. Abrir la previsualización no registra un envío.

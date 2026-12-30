@@ -205,4 +205,88 @@ trait ReservationGroupPayments
             return $this->reservationCheckout($o,$link,'/entradas/pago-grupo/?volver=1#'.$token);
         });
     }
+
+    private function auditGroupDecline(array $attempt, string $code, string $source): void
+    {
+        $this->reservationAudit('redsys','reservation_payment_attempt_reconciled',(int)$attempt['order_id'],[
+            'link_id'=>(int)$attempt['reservation_link_id'], 'attempt_id'=>(int)$attempt['id'],
+            'amount_cents'=>(int)$attempt['amount_cents'], 'response_code'=>$code, 'source'=>$source,
+        ]);
+    }
+
+    /** Fallback when Redsys sends no final notification. Never run from a public request. */
+    public function checkGroupDeclines(RedsysGroupQuery $monitor): array
+    {
+        $stats=['checked'=>0,'released'=>0,'errors'=>0];
+        $env=env_value('REDSYS_ENV');
+        if (PHP_SAPI!=='cli' || !$this->groupSchemaAvailable() ||
+            !in_array([$env,env_value('PAYMENT_ENVIRONMENT')],[['production','production'],['test','sandbox']],true)) return $stats;
+
+        // A short initial delay, then progressively fewer queries for abandoned sessions.
+        // Timestamps schedule checks only. They never decide the payment outcome.
+        $q=$this->pdo->prepare('SELECT a.* FROM payment_attempts a
+            JOIN ticket_reservation_links l ON l.id=a.reservation_link_id AND l.attempt_id=a.id AND l.order_id=a.order_id
+            JOIN ticket_reservation_contributions c ON c.link_id=l.id
+            JOIN ticket_orders o ON o.id=l.order_id
+            WHERE a.status="created" AND a.environment=? AND a.payment_method="card"
+              AND a.raw_response IS NULL AND a.amount_cents=l.amount_cents AND a.currency=o.currency
+              AND l.status="processing" AND l.public_token LIKE "group:%"
+              AND o.sales_channel="reservation" AND o.status NOT IN ("cancelled","expired","refunded","paid")
+              AND (a.environment="test" OR (o.is_test=0 AND o.environment="production"))
+              AND a.created_at>=DATE_SUB(NOW(),INTERVAL 7 DAY)
+              AND TIMESTAMPDIFF(MINUTE,a.updated_at,NOW())>=CASE
+                WHEN a.created_at<DATE_SUB(NOW(),INTERVAL 1 DAY) THEN 360
+                WHEN a.created_at<DATE_SUB(NOW(),INTERVAL 1 HOUR) THEN 30
+                ELSE 3 END
+            ORDER BY a.updated_at,a.id LIMIT 4');
+        $q->execute([$env]);
+        $claim=$this->pdo->prepare('UPDATE payment_attempts SET updated_at=NOW()
+            WHERE id=? AND status="created" AND raw_response IS NULL AND updated_at=?');
+        foreach($q->fetchAll() as $attempt){
+            if($stats['errors']>=2) break;
+            $claim->execute([$attempt['id'],$attempt['updated_at']]);
+            if(!$claim->rowCount()) continue;
+            $stats['checked']++;
+            try {
+                // No SQL locks held during the network call.
+                $code=$monitor->finalResponse($attempt);
+                if($code!==null && $this->reservationDeclined($code,true) && $this->releaseGroupDecline($attempt,$code)){
+                    $stats['released']++;
+                }
+            } catch (\Throwable $error) {
+                $stats['errors']++;
+            }
+        }
+        return $stats;
+    }
+
+    private function releaseGroupDecline(array $attempt, string $code): bool
+    {
+        return $this->reservationTransaction(function() use ($attempt,$code){
+            // Same lock order as the notification. A concurrent receipt or manual review wins.
+            $q=$this->pdo->prepare('UPDATE payment_attempts SET status="denied",response_code=?,raw_response=?,updated_at=NOW()
+                WHERE id=? AND order_id=? AND reservation_link_id=? AND redsys_order=? AND amount_cents=? AND currency=?
+                AND environment=? AND status="created" AND raw_response IS NULL');
+            $q->execute([$code,json_encode(['source'=>'redsys_monitor','DS_RESPONSE'=>$code]),$attempt['id'],
+                $attempt['order_id'],$attempt['reservation_link_id'],$attempt['redsys_order'],$attempt['amount_cents'],
+                $attempt['currency'],$attempt['environment']]);
+            if(!$q->rowCount())return false;
+            $id=(int)$attempt['order_id'];
+            $order=$this->reservationLock($id);
+            $q=$this->pdo->prepare('SELECT * FROM ticket_reservation_links
+                WHERE id=? AND order_id=? AND attempt_id=? AND status="processing" AND amount_cents=? FOR UPDATE');
+            $q->execute([$attempt['reservation_link_id'],$id,$attempt['id'],$attempt['amount_cents']]);
+            $link=$q->fetch();
+            if(!$link || !str_starts_with($link['public_token'],'group:') || $order['currency']!==$attempt['currency']
+                || !$this->reservationActive($order) || $order['status']==='paid'){
+                throw new RuntimeException('group_attempt_changed');
+            }
+            $this->pdo->prepare('UPDATE ticket_reservation_links SET status="failed",updated_at=NOW() WHERE id=?')
+                ->execute([$link['id']]);
+            $this->reservationRestoreExpiry($id,$link);
+            $this->reservationSync($id);
+            $this->auditGroupDecline($attempt,$code,'redsys_monitor');
+            return true;
+        });
+    }
 }

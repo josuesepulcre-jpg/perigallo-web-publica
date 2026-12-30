@@ -713,6 +713,15 @@ trait ReservationOperations
         }
     }
 
+    private function reservationDeclined(string $response, bool $group): bool
+    {
+        return in_array($response,[
+            '0101','0102','0104','0106','0116','0118','0121','0123','0125','0126','0129','0130',
+            '0162','0163','0171','0172','0173','0174','0180','0181','0182','0184','0187','0190',
+            '0191','0193','0201','0202','0204','0206','0290','9064','9078','9093','9094','9253','9915'
+        ],true) || ($group && in_array($response,['0107','0110','0112','0114','0115','0117'],true));
+    }
+
     /** Runs only after the shared callback verified signature, merchant, amount and environment. */
     private function reservationRedsysNotification(array $attempt,array $o,array $params,string $hash,string $response,bool $accepted): array
     {
@@ -722,14 +731,17 @@ trait ReservationOperations
         $withdrawn=$link['cancellation_reason']!==null;
         // Only a definitive decline/cancellation can release a replacement automatically.
         // Silence, authentication and technical errors never release the hold.
-        $declined=in_array($response,[
-            '0101','0102','0104','0106','0116','0118','0121','0123','0125','0126','0129','0130',
-            '0162','0163','0171','0172','0173','0174','0180','0181','0182','0184','0187','0190',
-            '0191','0193','0201','0202','0204','0206','0290','9064','9078','9093','9094','9253','9915'
-        ],true);
+        $groupAttempt=str_starts_with($link['public_token'],'group:');
+        $declined=$this->reservationDeclined($response,$groupAttempt);
         $gatewayRetry=strtoupper(trim((string)($params['DS_PERMITEREINTENTO']??'')));
+        $retryOpen=!in_array($gatewayRetry,['','N','NO','0','FALSE'],true);
         if(!ctype_digit($response)||strlen($response)!==4||trim((string)($params['DS_RESPONSE']??''))===''||
-            (!$accepted&&(!$declined||!in_array($gatewayRetry,['','N','NO','0','FALSE'],true)))){
+            (!$accepted&&(!$declined||$retryOpen))){
+            // An explicit retry at Redsys takes precedence over a later Monitor snapshot.
+            if($groupAttempt && $retryOpen && $current && $attempt['status']==='created'){
+                $this->pdo->prepare('UPDATE payment_attempts SET raw_response=?,updated_at=NOW() WHERE id=?')
+                    ->execute([json_encode(['gateway_retry_open'=>true]),$attempt['id']]);
+            }
             $this->pdo->commit();
             return ['ok'=>true,'accepted'=>false,'pending'=>true,'order'=>$attempt['redsys_order']];
         }
@@ -752,11 +764,11 @@ trait ReservationOperations
             $this->reservationSync($id,$cardPayment);
             $this->reservationAudit('redsys',$review?'reservation_online_payment_review':'reservation_online_payment_confirmed',$id,['attempt_id'=>$attempt['id'],'amount_cents'=>$attempt['amount_cents'],'review_required'=>$review]);if(!$review)$this->reservationQueuePaymentEmail($o,(int)$attempt['id'],(int)$attempt['amount_cents']);}
         elseif($current&&$link['status']==='processing'){
-            $groupAttempt=str_starts_with($link['public_token'],'group:');
             $next=$withdrawn?($link['cancellation_reason']===self::EARLIER_CAPTURE?'paid':'failed'):($groupAttempt?'failed':'pending');
             $this->pdo->prepare('UPDATE ticket_reservation_links SET status=?,updated_at=NOW() WHERE id=?')->execute([$next,$link['id']]);
             $this->reservationRestoreExpiry($id,$link);
             $this->reservationSync($id);
+            if($groupAttempt)$this->auditGroupDecline($attempt,$response,'notification');
         }
         $this->pdo->commit();$this->reservationRevenueCache=null;if($accepted)$this->reservationSendPaymentEmail((int)$attempt['id']);return ['ok'=>true,'accepted'=>$accepted,'order'=>$attempt['redsys_order']];
     }

@@ -106,3 +106,5 @@ rejected(fn()=>$t->publicReservationGroup(sharedToken($gr)),'cancelled reservati
 echo "PASS group contributions, concurrency, retries, confirmation, revocation, privacy, fixed and manual payments, QR\n";
 
 require __DIR__.'/admin-sales-links-fixture.php';
+
+require __DIR__.'/reservation-group-declines.php';
