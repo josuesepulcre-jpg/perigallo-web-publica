@@ -21,7 +21,7 @@ final class SeasonReservations
         if(!$adult||($entry['child']!==null&&!$child))throw new RuntimeException('Las entradas todavía no están disponibles.',409);
         return [$event,$adult,$child];
     }
-    private function gross(array $type): int {return (int)$type['price_cents']+(int)round($type['price_cents']*$type['tax_rate']/100)+(int)$type['fee_cents'];}
+    private function gross(array $type): int {return TicketPrice::split($type)['total'];}
     public function catalog(?string $plan = null): array
     {
         $plans = $plan === null ? array_keys($this->config()['plans']) : [$plan];
