@@ -241,7 +241,7 @@
       offers: firstType ? {
         "@type": "Offer",
         priceCurrency: "EUR",
-        price: (Number(firstType.price_cents || firstType.price_final_cents || 0) / 100).toFixed(2),
+        price: (Number(firstType.final_price_cents ?? firstType.price_final_cents ?? firstType.price_cents ?? 0) / 100).toFixed(2),
         url: publicUrl,
         availability: "https://schema.org/InStock"
       } : undefined

@@ -470,9 +470,11 @@
 
   function ticketPayload(form) {
     var data = formData(form);
-    data.price_cents = Math.round(Number(data.price || 0) * 100);
+    var parts = ticketPrice(form);
+    data.price_cents = parts.base;
+    data.fixed_total_cents = parts.fixed ? parts.total : null;
     data.reference_price_cents = data.reference_price === "" ? null : Math.round(Number(data.reference_price || 0) * 100);
-    data.fee_cents = Math.round(Number(data.fee || 0) * 100);
+    data.fee_cents = parts.fee;
     data.capacity = Number(data.capacity || 0);
     data.manual_reserve_capacity = Number(data.manual_reserve_capacity || 0);
     data.min_quantity = Number(data.min_quantity || 1);
@@ -495,14 +497,42 @@
     }).join("");
   }
 
+  function ticketPrice(form, mode) {
+    var fixed = (mode || input(form, "price_mode").value) === "total";
+    var amount = Math.round(Number(input(form, "price").value || 0) * 100);
+    var fee = Math.round(Number(input(form, "fee").value || 0) * 100);
+    var rate = Math.round(Number(input(form, "tax_rate").value || 0) * 100);
+    var base = fixed ? Math.round((amount - fee) * 10000 / (10000 + rate)) : amount;
+    var tax = fixed ? amount - fee - base : Math.round(base * rate / 10000);
+    return { fixed: fixed, rate: rate, base: base, tax: tax, fee: fee, total: fixed ? amount : base + tax + fee };
+  }
+
   function updateTicketPricePreview(form) {
     var target = form.querySelector("[data-ticket-final-price]");
     if (!target) return;
-    var price = Math.max(0, Number(input(form, "price").value || 0));
-    var fee = Math.max(0, Number(input(form, "fee").value || 0));
-    var tax = Math.max(0, Number(input(form, "tax_rate").value || 0));
-    var taxAmount = Math.round(price * tax) / 100;
-    target.innerHTML = money.format(price + taxAmount + fee) + '<small>Base ' + money.format(price) + (taxAmount ? ' · IVA ' + money.format(taxAmount) : '') + (fee ? ' · Gestión ' + money.format(fee) : '') + '</small>';
+    var price = input(form, "price");
+    var mode = input(form, "price_mode").value;
+    if (form.dataset.priceMode && form.dataset.priceMode !== mode && price.value !== "") {
+      var previous = ticketPrice(form, form.dataset.priceMode);
+      // Toggling back without edits must not turn a fixed 60.00 into 60.01.
+      var saved = ticketDrawerState.fixedPrice;
+      if (mode === "base") ticketDrawerState.fixedPrice = previous;
+      var restore = mode === "total" && saved && saved.base === previous.base && saved.fee === previous.fee
+        && saved.rate === previous.rate;
+      var converted = mode === "base" ? previous.base : (restore ? saved.total : previous.total);
+      price.value = (Math.max(0, converted) / 100).toFixed(2);
+    }
+    form.dataset.priceMode = mode;
+    var parts = ticketPrice(form);
+    form.querySelector("[data-price-label]").textContent = parts.fixed ? "Precio final" : "Base imponible";
+    form.querySelector("#ticket-price-help").textContent = parts.fixed
+      ? "El precio final ya incluye el IVA y los gastos de gestión."
+      : "Al importe indicado se le suman el IVA y los gastos de gestión.";
+    var error = parts.fixed && parts.fee > parts.total ? "Los gastos de gestión superan el precio final." : "";
+    input(form, "fee").setCustomValidity(error);
+    target.innerHTML = error ? "<small>" + error + "</small>" :
+      cents(parts.total) + "<br><small>Base " + cents(parts.base) + " + IVA " + cents(parts.tax) +
+      (parts.fee ? " + Gestión " + cents(parts.fee) : "") + "</small>";
   }
 
   function updateTicketCapacitySummary(form) {
@@ -540,7 +570,10 @@
       else if (field.type === "datetime-local") field.value = dateInput(ticket[key]);
       else field.value = ticket[key] == null ? "" : ticket[key];
     });
-    input(form, "price").value = ticket ? (Number(ticket.price_cents || 0) / 100).toFixed(2) : "";
+    ticketDrawerState.fixedPrice = null;
+    var fixed = !ticket || ticket.fixed_total_cents != null;
+    form.dataset.priceMode = input(form, "price_mode").value = fixed ? "total" : "base";
+    input(form, "price").value = ticket ? (Number(fixed ? ticket.fixed_total_cents : ticket.price_cents) / 100).toFixed(2) : "";
     input(form, "reference_price").value = ticket && ticket.reference_price_cents != null ? (Number(ticket.reference_price_cents) / 100).toFixed(2) : "";
     input(form, "fee").value = ticket ? (Number(ticket.fee_cents || 0) / 100).toFixed(2) : "0";
     input(form, "ticket_type_id").value = ticket ? ticket.id : "";
@@ -575,8 +608,7 @@
     var maximum = Number(input(form, "max_per_order").value || 1);
     var capacity = Number(input(form, "capacity").value || 0);
     var tax = Number(input(form, "tax_rate").value || 0);
-    var price = Math.max(0, Number(input(form, "price").value || 0));
-    var fee = Math.max(0, Number(input(form, "fee").value || 0));
+    var parts = ticketPrice(form);
     var reference = Math.max(0, Number(input(form, "reference_price").value || 0));
     var start = input(form, "sale_starts_at").value;
     var end = input(form, "sale_ends_at").value;
@@ -584,7 +616,7 @@
     var existing = (state.event && state.event.ticket_types || []).find(function (type) { return Number(type.id) === ticketId; });
     if (maximum < minimum) return "El máximo por compra no puede ser inferior al mínimo.";
     if (tax < 0 || tax > 100) return "El IVA debe estar entre 0 % y 100 %.";
-    if (input(form, "show_reference_price").checked && reference && reference <= price + Math.round(price * tax) / 100 + fee) return "El valor de la experiencia debe ser superior al precio final de venta.";
+    if (input(form, "show_reference_price").checked && reference && Math.round(reference * 100) <= parts.total) return "El valor de la experiencia debe ser superior al precio final de venta.";
     if (existing && capacity + Number(input(form, "manual_reserve_capacity").value || 0) < Number(existing.sold || 0) + Number(existing.reserved || 0)) return "La suma del cupo online y manual no puede ser inferior a las entradas vendidas o reservadas.";
     if (start && end && end < start) return "El fin de venta no puede ser anterior al inicio de venta.";
     return "";

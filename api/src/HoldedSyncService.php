@@ -426,7 +426,13 @@ final class HoldedSyncService
             // when grouping identical tickets would change the amount already collected.
             $units = $line['units'];
             $lineTax = (int) round((int) $item['unit_base_cents'] * $units * $taxRate / 100);
-            if ($documentType === 'salesreceipt' && $order['payment_method'] === 'card'
+            $unitGross = (int) $item['unit_base_cents'] + (int) $item['unit_tax_cents'];
+            if ((int) round((int) $item['unit_base_cents'] * $taxRate / 100) !== (int) $item['unit_tax_cents']) {
+                // For VAT-inclusive prices, send the same precision as reservation receipts.
+                // Re-applying VAT to the rounded base would turn €60 into €60.01.
+                $line['price'] = round($unitGross / (100 + $taxRate), 6);
+                $payloadItems[] = $line;
+            } elseif ($documentType === 'salesreceipt' && $order['payment_method'] === 'card'
                 && $units > 1 && $lineTax !== (int) $item['unit_tax_cents'] * $units) {
                 $line['units'] = 1;
                 for ($i = 0; $i < $units; $i++) $payloadItems[] = $line;

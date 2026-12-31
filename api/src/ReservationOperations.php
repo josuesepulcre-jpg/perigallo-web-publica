@@ -158,7 +158,7 @@ trait ReservationOperations
 
     private function reservationPrice(array $type,?int $requested,bool $canEditPrice,?int $oldPrice): array
     {
-        $base=(int)$type['price_cents'];$taxRate=(float)($type['tax_rate']??0);$fee=(int)($type['fee_cents']??0);$tax=(int)round($base*$taxRate/100);$reference=$base+$tax+$fee;
+        ['base'=>$base,'tax'=>$tax,'rate'=>$taxRate,'fee'=>$fee,'total'=>$reference]=TicketPrice::split($type);
         $price=$requested??$oldPrice??$reference;
         if(!$canEditPrice&&$price!==($oldPrice??$reference))throw new RuntimeException('Solo la cuenta propietaria puede ajustar el precio.',403);
         if($price===0)return [0,0,0,$taxRate,0,$reference];

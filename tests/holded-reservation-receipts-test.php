@@ -57,6 +57,21 @@ $eventId=(int)$event['id'];
 $db->exec('UPDATE events SET status="published",visible=1 WHERE id='.$eventId);
 $type=$t->adminCreateTicketType($eventId,['name'=>'Menú','price_cents'=>10909,'capacity'=>100,'tax_rate'=>10]);
 $db->exec('UPDATE ticket_types SET status="on_sale",visible=1 WHERE id='.(int)$type['id']);
+// A rounded taxable base must not increase the amount sent to Holded.
+$fixed = $t->adminCreateTicketType($eventId, ['name'=>'Precio final', 'fixed_total_cents'=>6000,
+    'capacity'=>4, 'tax_rate'=>10, 'visible'=>true, 'active'=>true, 'status'=>'on_sale']);
+$test = $t->createTestOrder($eventId, [
+    'first_name'=>'Demo', 'last_name'=>'Local', 'email'=>'test@example.invalid', 'phone'=>'+34600000000',
+    'privacy_accepted'=>true, 'terms_accepted'=>true, 'age_requirement_accepted'=>true, 'dress_code_accepted'=>true,
+    'items'=>[['ticket_type_id'=>$fixed['id'], 'quantity'=>3]], 'attendees'=>array_fill(0,3,['name'=>'Invitado']),
+]);
+$receiptClient = new HoldedClient();
+$issue = new ReflectionMethod(HoldedSyncService::class, 'issueDocument');
+$issue->invoke(new HoldedSyncService($db,$receiptClient), [
+    'id'=>(int)$db->query('SELECT order_id FROM ticket_order_items WHERE ticket_type_id='.(int)$fixed['id'])->fetchColumn(),
+    'paid_at'=>now_mysql(), 'redsys_order'=>'QA', 'payment_method'=>'card',
+], 'salesreceipt');
+check($receiptClient->documents[0]['total'], '180,00', 'three tickets with VAT included');
 function booking(){
     global $t,$eventId,$type;
     return $t->adminCreateReservation(['request_id'=>nonce(),'event_id'=>$eventId,'ticket_type_id'=>$type['id'],

@@ -102,6 +102,12 @@ Crear y editar un evento desde `/admin/entradas/` después de configurar usuario
 
 En una instalación existente, aplica las migraciones en orden antes del primer cobro. En particular, `025_ticket_attendee_dietary_preferences.sql` es necesaria para guardar dietas especiales sin bloquear el checkout.
 
+## Entradas con precio final fijo
+
+Aplicar `database/migrations/041_ticket_fixed_total.sql` antes de activar el PHP nuevo, tras la copia de seguridad y la revisión de OVH. La columna admite `NULL` y la migración se puede repetir. Las entradas anteriores conservan la base más IVA y gestión. Los pedidos guardados mantienen su desglose.
+
+Las entradas nuevas del editor parten de «Precio final fijo». Con `fixed_total_cents=6000`, `tax_rate=10` y `fee_cents=0`, el servidor calcula 5455 de base y 545 de IVA. Los gastos se descuentan del total antes de calcular la base. Los descuentos se aplican después. Para volver al cálculo desde la base, enviar `fixed_total_cents=null` con `price_cents`. Antes de revertir al PHP anterior, pausar las ventas de entradas con precio fijo, ya que el código antiguo ignora ese campo.
+
 ## Password admin
 
 Generar hash en un entorno seguro:

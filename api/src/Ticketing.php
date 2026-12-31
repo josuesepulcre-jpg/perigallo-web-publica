@@ -59,7 +59,7 @@ final class Ticketing
     {
         $stmt = $this->pdo->query(
             'SELECT e.*,
-                    (SELECT MIN(tt.price_cents + ROUND(tt.price_cents * tt.tax_rate / 100) + tt.fee_cents)
+                    (SELECT MIN(COALESCE(tt.fixed_total_cents, tt.price_cents + ROUND(tt.price_cents * tt.tax_rate / 100) + tt.fee_cents))
                      FROM ticket_types tt
                      WHERE tt.event_id = e.id AND tt.active = 1 AND tt.visible = 1) AS price_from_cents
                     ,(SELECT MIN(tt.reference_price_cents)
@@ -68,7 +68,7 @@ final class Ticketing
                         AND tt.active = 1
                         AND tt.visible = 1
                         AND tt.show_reference_price = 1
-                        AND tt.reference_price_cents > tt.price_cents + ROUND(tt.price_cents * tt.tax_rate / 100) + tt.fee_cents) AS reference_price_from_cents
+                        AND tt.reference_price_cents > COALESCE(tt.fixed_total_cents, tt.price_cents + ROUND(tt.price_cents * tt.tax_rate / 100) + tt.fee_cents)) AS reference_price_from_cents
              FROM events e
              WHERE e.visible = 1 AND e.unlisted = 0 AND e.link_only = 0
                AND (
@@ -244,13 +244,7 @@ final class Ticketing
                 if ($quantity > $available) {
                     throw new RuntimeException('No quedan suficientes entradas para ' . $type['name'] . '.');
                 }
-                // El precio administrado es la base imponible. El importe cobrado
-                // y enviado a Redsys siempre incluye el IVA y los gastos visibles.
-                $unitBase = (int) $type['price_cents'];
-                $taxRate = max(0, (float) ($type['tax_rate'] ?? 0));
-                $taxCents = (int) round($unitBase * $taxRate / 100);
-                $unitFee = (int) ($type['fee_cents'] ?? 0);
-                $unitPrice = $unitBase + $taxCents + $unitFee;
+                ['base' => $unitBase, 'rate' => $taxRate, 'tax' => $taxCents, 'fee' => $unitFee, 'total' => $unitPrice] = TicketPrice::split($type);
                 $lineTotal = $quantity * $unitPrice;
                 $subtotal += $lineTotal;
                 $selectedItems++;
@@ -712,17 +706,21 @@ final class Ticketing
                 if ($quantity < (int) $type['min_quantity'] || $quantity > (int) $type['max_per_order']) {
                     throw new RuntimeException('Cantidad no permitida para ' . $type['name'] . '.');
                 }
-                $unitPrice = (int) $type['price_cents'] + (int) round((int) $type['price_cents'] * (float) ($type['tax_rate'] ?? 0) / 100) + (int) ($type['fee_cents'] ?? 0);
+                $parts = TicketPrice::split($type);
+                $unitPrice = $parts['total'];
                 $lineTotal = $quantity * $unitPrice;
                 $subtotal += $lineTotal;
                 $quantityTotal += $quantity;
                 $referenceUnitPrice = $this->visibleReferencePrice($type, $unitPrice);
                 $pricedItems[] = ['ticket_type_id' => $typeId, 'quantity' => $quantity, 'unit_price_cents' => $unitPrice];
-                $this->pdo->prepare(
-                    'INSERT INTO ticket_order_items (order_id, event_id, ticket_type_id, ticket_type_name, quantity, unit_price_cents, reference_unit_price_cents, reference_total_cents, promotional_label, show_reference_price, total_cents, created_at)
-                     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NOW())'
-                )->execute([$orderId, $eventId, $typeId, $type['name'], $quantity, $unitPrice, $referenceUnitPrice, $referenceUnitPrice ? $quantity * $referenceUnitPrice : null, $this->promotionalLabel($type), $referenceUnitPrice ? 1 : 0, $lineTotal]);
-                $orderItems[] = ['id' => (int) $this->pdo->lastInsertId(), 'quantity' => $quantity];
+                $orderItems[] = [
+                    'id' => $this->insertOrderItem(
+                        $orderId, $eventId, $typeId, $type['name'], $quantity, $unitPrice,
+                        $parts['base'], $parts['tax'], $parts['rate'], $parts['fee'],
+                        $referenceUnitPrice, $lineTotal, $this->promotionalLabel($type)
+                    ),
+                    'quantity' => $quantity,
+                ];
             }
             if ($quantityTotal === 0) {
                 throw new RuntimeException('Selecciona al menos una entrada para la prueba.');
@@ -1075,11 +1073,7 @@ final class Ticketing
                         ? 'No quedan suficientes plazas del cupo manual para ' . $type['name'] . '.'
                         : 'No quedan suficientes entradas para ' . $type['name'] . '.');
                 }
-                $unitBase = (int) $type['price_cents'];
-                $taxRate = max(0, (float) ($type['tax_rate'] ?? 0));
-                $unitTax = (int) round($unitBase * $taxRate / 100);
-                $unitFee = (int) ($type['fee_cents'] ?? 0);
-                $unitPrice = $unitBase + $unitTax + $unitFee;
+                ['base' => $unitBase, 'rate' => $taxRate, 'tax' => $unitTax, 'fee' => $unitFee, 'total' => $unitPrice] = TicketPrice::split($type);
                 $referenceUnitPrice = $this->visibleReferencePrice($type, $unitPrice);
                 $lineTotal = $quantity * $unitPrice;
                 $orderItems[] = [
@@ -1655,17 +1649,18 @@ final class Ticketing
     public function adminCreateTicketType(int $eventId, array $data): array
     {
         $this->assertStandaloneEvent($this->requireAdminEvent($eventId));
-        $this->validateTicketType($data);
+        $data = $this->validatedTicketType($data);
         $stmt = $this->pdo->prepare(
             'INSERT INTO ticket_types
-             (event_id, name, description, price_cents, reference_price_cents, promotional_label, show_reference_price, capacity, manual_reserve_capacity, min_quantity, max_per_order, active, sort_order, tax_rate, fee_cents, sale_starts_at, sale_ends_at, status, visible, requires_promo, promo_code_hash, waitlist_enabled, refundable, terms_text, label_color, created_at, updated_at)
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NOW(), NOW())'
+             (event_id, name, description, price_cents, fixed_total_cents, reference_price_cents, promotional_label, show_reference_price, capacity, manual_reserve_capacity, min_quantity, max_per_order, active, sort_order, tax_rate, fee_cents, sale_starts_at, sale_ends_at, status, visible, requires_promo, promo_code_hash, waitlist_enabled, refundable, terms_text, label_color, created_at, updated_at)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NOW(), NOW())'
         );
         $stmt->execute([
             $eventId,
             clean_string((string) $data['name'], 160),
             trim((string) ($data['description'] ?? '')),
             (int) $data['price_cents'],
+            $data['fixed_total_cents'] ?? null,
             $this->referencePrice($data),
             $this->promotionalLabel($data),
             $this->shouldShowReferencePrice($data) ? 1 : 0,
@@ -2120,7 +2115,12 @@ final class Ticketing
         $this->assertStandaloneEvent($this->requireAdminEvent($eventId));
         $existing = $this->requireTicketType($eventId, $ticketTypeId);
         $merged = array_merge($existing, $data);
-        $this->validateTicketType($merged);
+        // Older clients cannot safely change the base of a fixed-price ticket.
+        if (isset($existing['fixed_total_cents']) && !array_key_exists('fixed_total_cents', $data)
+            && isset($data['price_cents']) && (int) $data['price_cents'] !== (int) $existing['price_cents']) {
+            throw new InvalidArgumentException('Esta entrada tiene un precio final fijo. Actualiza el editor para cambiarlo.');
+        }
+        $merged = $this->validatedTicketType($merged);
         $capacity = max(0, (int) $merged['capacity']);
         $manualReserve = max(0, (int) ($merged['manual_reserve_capacity'] ?? 0));
         $metrics = $this->ticketMetrics($ticketTypeId);
@@ -2133,11 +2133,11 @@ final class Ticketing
             throw new RuntimeException('No puedes reducir el cupo manual por debajo de las entradas manuales ya emitidas o reservadas.');
         }
         $stmt = $this->pdo->prepare(
-            'UPDATE ticket_types SET name=?, description=?, price_cents=?, reference_price_cents=?, promotional_label=?, show_reference_price=?, capacity=?, manual_reserve_capacity=?, min_quantity=?, max_per_order=?, active=?, sort_order=?, tax_rate=?, fee_cents=?, sale_starts_at=?, sale_ends_at=?, status=?, visible=?, requires_promo=?, promo_code_hash=?, waitlist_enabled=?, refundable=?, terms_text=?, label_color=?, archived_at=?, updated_at=NOW() WHERE id=? AND event_id=?'
+            'UPDATE ticket_types SET name=?, description=?, price_cents=?, fixed_total_cents=?, reference_price_cents=?, promotional_label=?, show_reference_price=?, capacity=?, manual_reserve_capacity=?, min_quantity=?, max_per_order=?, active=?, sort_order=?, tax_rate=?, fee_cents=?, sale_starts_at=?, sale_ends_at=?, status=?, visible=?, requires_promo=?, promo_code_hash=?, waitlist_enabled=?, refundable=?, terms_text=?, label_color=?, archived_at=?, updated_at=NOW() WHERE id=? AND event_id=?'
         );
         $status = $this->ticketStatus($merged);
         $stmt->execute([
-            clean_string((string) $merged['name'], 160), trim((string) ($merged['description'] ?? '')), max(0, (int) $merged['price_cents']), $this->referencePrice($merged), $this->promotionalLabel($merged), $this->shouldShowReferencePrice($merged) ? 1 : 0, $capacity, $manualReserve,
+            clean_string((string) $merged['name'], 160), trim((string) ($merged['description'] ?? '')), max(0, (int) $merged['price_cents']), $merged['fixed_total_cents'] ?? null, $this->referencePrice($merged), $this->promotionalLabel($merged), $this->shouldShowReferencePrice($merged) ? 1 : 0, $capacity, $manualReserve,
             max(1, (int) $merged['min_quantity']), max(1, (int) $merged['max_per_order']), $this->ticketActive($merged) ? 1 : 0,
             (int) ($merged['sort_order'] ?? 100), max(0, (float) ($merged['tax_rate'] ?? 0)), max(0, (int) ($merged['fee_cents'] ?? 0)),
             $this->dateValue((string) ($merged['sale_starts_at'] ?? ''), now_mysql()), $this->dateValue((string) ($merged['sale_ends_at'] ?? ''), '2036-12-31 23:59:59'),
@@ -2718,7 +2718,11 @@ final class Ticketing
         $type['online_available'] = $this->onlineAvailableForType($type, $committed);
         $type['online_committed'] = max(0, $type['capacity'] - $type['online_available']);
         $type['manual_committed'] = max(0, $type['manual_reserve_capacity'] - $type['manual_available']);
-        $type['final_price_cents'] = $type['price_cents'] + (int) round($type['price_cents'] * $type['tax_rate'] / 100) + $type['fee_cents'];
+        $parts = TicketPrice::split($type);
+        $type['fixed_total_cents'] = isset($type['fixed_total_cents']) ? $parts['total'] : null;
+        $type['price_cents'] = $parts['base'];
+        $type['tax_cents'] = $parts['tax'];
+        $type['final_price_cents'] = $parts['total'];
         $type['has_reference_price'] = $this->visibleReferencePrice($type, $type['final_price_cents']) !== null;
         $type['promotional_label'] = $this->promotionalLabel($type);
         $type['effective_status'] = $this->ticketEffectiveStatus($type, $type['online_available']);
@@ -2847,8 +2851,12 @@ final class Ticketing
         }
     }
 
-    private function validateTicketType(array $data): void
+    private function validatedTicketType(array $data): array
     {
+        $parts = TicketPrice::split($data);
+        if (isset($data['fixed_total_cents'])) {
+            $data['price_cents'] = $parts['base'];
+        }
         if (trim((string) ($data['name'] ?? '')) === '') {
             throw new RuntimeException('El nombre de la entrada es obligatorio.');
         }
@@ -2858,7 +2866,7 @@ final class Ticketing
         if ((int) ($data['reference_price_cents'] ?? 0) < 0) {
             throw new RuntimeException('El valor de referencia no puede ser negativo.');
         }
-        $salePrice = (int) ($data['price_cents'] ?? 0) + (int) round((int) ($data['price_cents'] ?? 0) * (float) ($data['tax_rate'] ?? 0) / 100) + (int) ($data['fee_cents'] ?? 0);
+        $salePrice = $parts['total'];
         if ($this->shouldShowReferencePrice($data) && $this->referencePrice($data) !== null && $this->referencePrice($data) <= $salePrice) {
             throw new RuntimeException('El valor de la experiencia debe ser superior al precio final de venta.');
         }
@@ -2867,6 +2875,7 @@ final class Ticketing
         if ($max < $min) {
             throw new RuntimeException('El maximo por pedido debe ser igual o mayor que el minimo.');
         }
+        return $data;
     }
 
     /** Reference prices are display-only and never take part in payment maths. */
@@ -3026,15 +3035,16 @@ final class Ticketing
         $rows = [];
         foreach ($stmt->fetchAll() as $type) {
             $available = $this->onlineAvailableForType($type);
+            $parts = TicketPrice::split($type);
             $effectiveStatus = $this->ticketEffectiveStatus($type, $available);
             $rows[] = [
                 'id' => (int) $type['id'],
                 'name' => $type['name'],
                 'description' => $type['description'],
-                'price_cents' => (int) $type['price_cents'],
+                'price_cents' => $parts['base'],
                 'tax_rate' => (float) ($type['tax_rate'] ?? 0),
-                'tax_cents' => (int) round((int) $type['price_cents'] * (float) ($type['tax_rate'] ?? 0) / 100),
-                'reference_price_cents' => $this->visibleReferencePrice($type, (int) $type['price_cents'] + (int) round((int) $type['price_cents'] * (float) ($type['tax_rate'] ?? 0) / 100) + (int) ($type['fee_cents'] ?? 0)),
+                'tax_cents' => $parts['tax'],
+                'reference_price_cents' => $this->visibleReferencePrice($type, $parts['total']),
                 'promotional_label' => $this->promotionalLabel($type),
                 'show_reference_price' => !empty($type['show_reference_price']),
                 'capacity' => (int) $type['capacity'],
@@ -3042,7 +3052,7 @@ final class Ticketing
                 'min_quantity' => (int) $type['min_quantity'],
                 'max_per_order' => (int) $type['max_per_order'],
                 'fee_cents' => (int) ($type['fee_cents'] ?? 0),
-                'final_price_cents' => (int) $type['price_cents'] + (int) round((int) $type['price_cents'] * (float) ($type['tax_rate'] ?? 0) / 100) + (int) ($type['fee_cents'] ?? 0),
+                'final_price_cents' => $parts['total'],
                 'status' => $effectiveStatus,
                 'sale_starts_at' => $type['sale_starts_at'] ?? null,
                 'sale_ends_at' => $type['sale_ends_at'] ?? null,
@@ -3248,7 +3258,7 @@ final class Ticketing
     {
         $items = [];
         $statement = $this->pdo->prepare(
-            'SELECT id, price_cents, tax_rate, fee_cents, min_quantity, max_per_order
+            'SELECT id, price_cents, fixed_total_cents, tax_rate, fee_cents, min_quantity, max_per_order
              FROM ticket_types
              WHERE id = ? AND event_id = ? AND ' . ($testMode ? 'status <> "archived"' : 'active = 1 AND visible = 1 AND status IN ("on_sale", "upcoming")') . '
              LIMIT 1'
@@ -3263,11 +3273,10 @@ final class Ticketing
             if ($quantity < (int) $type['min_quantity'] || $quantity > (int) $type['max_per_order']) {
                 throw new InvalidArgumentException('Cantidad no permitida para esta entrada.');
             }
-            $taxCents = (int) round((int) $type['price_cents'] * (float) ($type['tax_rate'] ?? 0) / 100);
             $items[] = [
                 'ticket_type_id' => $typeId,
                 'quantity' => $quantity,
-                'unit_price_cents' => (int) $type['price_cents'] + $taxCents + (int) ($type['fee_cents'] ?? 0),
+                'unit_price_cents' => TicketPrice::split($type)['total'],
             ];
         }
         return $items;
